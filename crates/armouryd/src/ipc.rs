@@ -416,7 +416,7 @@ impl Daemon {
     }
 
     /// The firmware's Keystone animation on insert. With music on, it plays over music's frames,
-    /// which come back by themselves. Otherwise the keyboard holds the effect's colour after it:
+    /// and music enters direct mode again once it has played. Otherwise the keyboard holds the effect's colour after it:
     /// for Static that is the effect, so nothing more is sent (a re-apply blinks); a moving
     /// effect is re-applied once it has played (finish_keystone_animation, woken by the poll
     /// loop). Only on laptops with a per-key layout (the Keystone ones).
@@ -442,7 +442,7 @@ impl Daemon {
 
     /// Re-applies asusd's effect once the Keystone animation has played. The effect is read
     /// now, so a lighting change made meanwhile (a quick remove) is kept. Not with music on:
-    /// its stream already came back over the animation.
+    /// music enters direct mode again by itself.
     async fn finish_keystone_animation(&self) {
         use music::perkey::effect_packets;
         let due = { let mut at = self.keystone_restore_at.lock().unwrap(); if at.is_some_and(|t| t <= tokio::time::Instant::now()) { at.take() } else { None } };

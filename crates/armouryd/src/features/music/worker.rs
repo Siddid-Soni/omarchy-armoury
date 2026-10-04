@@ -2,7 +2,7 @@
 //! the keyboard. Active mode only. Every stop (off, failure, handback) puts asusd's effect
 //! back. Frames go over USB HID to the keyboard's controller only (no EC/ACPI calls).
 use super::analyze::{Analyzer, CHUNK};
-use super::perkey::{Frame, Layout, PACKET_LEN, init_packet, keystone_animation_packets, packets};
+use super::perkey::{Frame, KEYSTONE_ANIMATION, Layout, PACKET_LEN, init_packet, keystone_animation_packets, packets};
 use super::render::{Lit, render};
 use crate::config::MusicConfig;
 use armoury_proto::MusicState;
@@ -168,7 +168,12 @@ async fn session(
     let mut need_init = true;
     let mut repaint_at = Instant::now();
     let mut suspended = suspended_total();
-    let mut animate = false;
+    // when the Keystone animation has played: it is an effect, so direct mode is entered again
+    // then, on a timer of its own (not the next audio chunk: commands sent while it plays are
+    // dropped, and frames sent after it without direct mode flash the light bars copying keys)
+    let mut animation_end: Option<Instant> = None;
+    // the frame to enter direct mode with once it has played
+    let mut latest: Option<Frame> = None;
     let mut bands_at: Option<Instant> = None;
     loop {
         tokio::select! {
@@ -185,6 +190,8 @@ async fn session(
                 let s = suspended_total();
                 if slept(suspended, s) { need_init = true; }
                 suspended = s;
+                // no frames while the animation plays: it holds black until direct mode
+                if animation_end.is_some() { latest = Some(render(layout, &a, cfg, lit)); continue; }
                 if std::mem::take(&mut need_init) {
                     out.push(init_packet());
                     last = None; // repaint after entering direct mode
@@ -193,17 +200,24 @@ async fn session(
                     last = None;
                     repaint_at = now;
                 }
-                if std::mem::take(&mut animate) {
-                    // plays over the stream, which comes back by itself afterwards
-                    out.extend(keystone_animation_packets([0, 0, 0])); // the hold colour is unused: the stream comes back
-                    last = None;
-                }
                 let frame = render(layout, &a, cfg, lit);
                 if last.as_ref() == Some(&frame) { continue; }
                 out.extend(packets(&frame));
                 if let Err(e) = kb.write(out).await { return End::Failed(format!("keyboard: {e}")); }
                 last = Some(frame);
                 last_sent = now;
+            }
+            _ = tokio::time::sleep_until(animation_end.unwrap_or_else(Instant::now)), if animation_end.is_some() => {
+                animation_end = None;
+                if *idle { need_init = true; continue; }
+                let frame = latest.take().or_else(|| last.clone()).unwrap_or_default();
+                let mut out = vec![init_packet()];
+                out.extend(packets(&frame));
+                if let Err(e) = kb.write(out).await { return End::Failed(format!("keyboard: {e}")); }
+                need_init = false;
+                last = Some(frame);
+                last_sent = Instant::now();
+                repaint_at = last_sent;
             }
             cmd = cmds.recv() => match cmd {
                 None => return End::Stopped,
@@ -218,7 +232,14 @@ async fn session(
                 // back from the idle dim: enter direct mode again (the keyboard was dark anyway)
                 Some(Cmd::Idle(i)) => { *idle = i; last = None; if !i { need_init = true; } }
                 Some(Cmd::Release(a)) => { *active = false; *ack = Some(a); return End::Stopped; }
-                Some(Cmd::KeystoneAnimation) => animate = true,
+                // at once, on its own: the timer starts when it has gone out
+                Some(Cmd::KeystoneAnimation) if !*idle && animation_end.is_none() => {
+                    if let Err(e) = kb.write(keystone_animation_packets([0, 0, 0]).to_vec()).await { // black until direct mode
+                        return End::Failed(format!("keyboard: {e}"));
+                    }
+                    animation_end = Some(Instant::now() + KEYSTONE_ANIMATION);
+                }
+                Some(Cmd::KeystoneAnimation) => {}
                 Some(Cmd::Reenter) => need_init = true,
             },
         }
@@ -539,7 +560,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn keystone_animation_rides_on_music_frames() {
+    async fn keystone_animation_plays_over_music() {
         let r = start(true);
         r.cmds.send(Cmd::Env { active: true }).await.unwrap(); settle().await;
         play(&r, (0..2).map(tone)).await;
@@ -548,8 +569,22 @@ mod tests {
         let l = log(&r);
         assert_eq!(l.iter().filter(|l| l.contains("keystone")).count(), 1, "sent once: {l:?}");
         let at = l.iter().position(|l| l.contains("keystone")).unwrap();
-        assert_eq!(l[at], "keystone+frame", "with a frame, music keeps streaming: {l:?}");
-        assert!(l[at + 1..].iter().all(|l| l == "frame"), "no re-init right after it: {l:?}");
+        assert_eq!(l[at], "keystone+frame", "sent at once, on its own: {l:?}");
+        assert!(l[at + 1..].iter().all(|l| l == "frame"), "no re-init while it plays (commands are dropped): {l:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn direct_mode_is_entered_again_once_the_keystone_animation_has_played() {
+        // the animation is an effect (mode 0x0d): it takes the keyboard out of direct mode
+        let r = start(true);
+        r.cmds.send(Cmd::Env { active: true }).await.unwrap(); settle().await;
+        play(&r, (0..2).map(tone)).await;
+        r.cmds.send(Cmd::KeystoneAnimation).await.unwrap(); settle().await;
+        play(&r, (2..400).map(tone)).await; // ~13 s
+        let l = log(&r);
+        let at = l.iter().position(|l| l.contains("keystone")).unwrap();
+        assert_eq!(l[at + 1..].iter().filter(|l| l.starts_with("init+")).count(), 1, "re-entered once after it: {l:?}");
+        assert!(l[at + 1].starts_with("init+"), "no frames before: they'd flash without direct mode: {l:?}");
     }
 
     #[tokio::test(start_paused = true)]

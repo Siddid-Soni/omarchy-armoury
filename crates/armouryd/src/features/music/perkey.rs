@@ -82,14 +82,16 @@ pub fn effect_packets(m: &crate::features::lighting::RawMode) -> [[u8; PACKET_LE
     out
 }
 
-/// How long the firmware's Keystone animation runs before the keyboard settles on its colour
-/// (Armoury Crate follows it up about 5 s after sending it).
-pub const KEYSTONE_ANIMATION: std::time::Duration = std::time::Duration::from_secs(5);
+/// How long the firmware's Keystone animation plays: then it is followed up (direct mode entered
+/// again, or the effect re-applied). Commands sent while it plays are dropped, and until then
+/// the keyboard holds the hold colour. Measured on a G533ZW over music: 3.000 s is too early,
+/// 3.009 s after the animation's write returns catches its end (Armoury Crate waits 5 s).
+pub const KEYSTONE_ANIMATION: std::time::Duration = std::time::Duration::from_millis(3009);
 
 /// The firmware's Keystone insert animation (effect mode `0x0d`), as Armoury Crate sends it:
 /// a red pulse from the Keystone slot, then lasers (both built in). `hold` is the colour the
-/// keyboard stays on afterwards, in effect mode; over a direct-mode stream the stream comes
-/// back by itself. SET without APPLY (`b4`), so the saved effect stays.
+/// keyboard stays on afterwards, in effect mode: it leaves direct mode, so a direct-mode stream
+/// enters it again once the animation has played. SET without APPLY (`b4`), so the saved effect stays.
 pub fn keystone_animation_packets(hold: Rgb) -> [[u8; PACKET_LEN]; 2] {
     let mut out = [[0u8; PACKET_LEN]; 2];
     out[0][..7].copy_from_slice(&[REPORT_ID, 0xB3, 0, 0x0D, hold[0], hold[1], hold[2]]);
