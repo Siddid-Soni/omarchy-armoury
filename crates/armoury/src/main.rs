@@ -319,6 +319,9 @@ enum KbdAction {
     Resume,
 }
 
+/// A config number to one decimal: f32 settings come back over JSON widened (0.8 → 0.800000011920929).
+fn one_decimal(v: &serde_json::Value) -> String { v.as_f64().map(|f| format!("{f:.1}")).unwrap_or_else(|| "-".into()) }
+
 fn parse_colour(s: &str) -> Result<[u8; 3], String> {
     let h = s.trim_start_matches('#');
     if h.len() != 6 { return Err(format!("colour must be RRGGBB, got {s:?}")); }
@@ -596,10 +599,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             println!("Colours     {} {}", hex(&m["colour1"]), hex(&m["colour2"]));
             println!("Sensitivity {}", m["sensitivity"]);
             if m["style"] == "scar_show" {
-                println!("Drop jump   {} dB", m["drop_jump_db"]);
-                println!("Bass dip    {} dB", m["breakdown_dip_db"]);
-                println!("Build rise  {} dB per 2 s", m["build_rise_db"]);
-                println!("Hold        {} s", m["section_hold_s"]);
+                println!("Drop jump   {} dB", one_decimal(&m["drop_jump_db"]));
+                println!("Bass dip    {} dB", one_decimal(&m["breakdown_dip_db"]));
+                println!("Build rise  {} dB per 2 s", one_decimal(&m["build_rise_db"]));
+                println!("Hold        {} s", one_decimal(&m["section_hold_s"]));
             }
         }
         Cmd::Music { action: Some(MusicAction::On) } => { call(&Request::SetMusic { on: true })?; }
@@ -673,6 +676,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_decimal_rounds_widened_floats() {
+        assert_eq!(one_decimal(&serde_json::json!(0.800000011920929)), "0.8");
+        assert_eq!(one_decimal(&serde_json::json!(9.0)), "9.0");
+        assert_eq!(one_decimal(&serde_json::json!(null)), "-");
+    }
 
     #[test]
     fn summary_formats_key_fields() {

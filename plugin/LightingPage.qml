@@ -21,6 +21,10 @@ Flickable {
   property string mColour1: "00c8ff"
   property string mColour2: "ff0040"
   property int mSensitivity: 5
+  property real mDropJump: 9
+  property real mDip: 8
+  property real mRise: 1.2
+  property real mHold: 1
   property var lcfg: ({})          // config.toml [lighting]
   // newest first; presets already have a swatch
   readonly property var recent: (lcfg.recent_colours || []).map(hex).filter(function(h) { return presets.indexOf(h) < 0 })
@@ -64,6 +68,8 @@ Flickable {
       root.mStyle = m.style; root.mScheme = m.scheme
       root.mColour1 = root.hex(m.colour1); root.mColour2 = root.hex(m.colour2)
       root.mSensitivity = m.sensitivity
+      root.mDropJump = m.drop_jump_db; root.mDip = m.breakdown_dip_db
+      root.mRise = m.build_rise_db; root.mHold = m.section_hold_s
     })
   }
   Component.onCompleted: { reload(); reloadMusic() }
@@ -79,8 +85,9 @@ Flickable {
   function applyEffect() {
     if (mode === "music") {
       if (!valid(mColour1) || !valid(mColour2)) { root.error = "Colours must be RRGGBB"; return }
-      var used = mScheme === "rainbow" ? [] : mScheme === "single" ? [mColour1] : [mColour1, mColour2]
-      client.run({ cmd: "set_music_config", style: mStyle, scheme: mScheme, colour1: rgb(mColour1), colour2: rgb(mColour2), sensitivity: mSensitivity }, function(r) {
+      var used = mStyle === "scar_show" || mScheme === "rainbow" ? [] : mScheme === "single" ? [mColour1] : [mColour1, mColour2]
+      client.run({ cmd: "set_music_config", style: mStyle, scheme: mScheme, colour1: rgb(mColour1), colour2: rgb(mColour2), sensitivity: mSensitivity,
+                   drop_jump_db: mDropJump, breakdown_dip_db: mDip, build_rise_db: mRise, section_hold_s: mHold }, function(r) {
         if (r && r.ok === false) return
         client.run({ cmd: "set_music", on: true }, function(r2) { if (r2.ok) root.remember(used); else root.reloadMusic() })
       })
@@ -183,12 +190,12 @@ Flickable {
       fg: root.fg
       label: "Style"
       usable: root.usable
-      options: [{ label: "Spectrum", value: "spectrum" }, { label: "Pulse", value: "pulse" }]
+      options: [{ label: "Spectrum", value: "spectrum" }, { label: "Pulse", value: "pulse" }, { label: "Scar Show", value: "scar_show" }]
       value: root.mStyle
       onChosen: function(v) { root.mStyle = v }
     }
     ChoiceRow {
-      visible: root.mode === "music"
+      visible: root.mode === "music" && root.mStyle !== "scar_show"
       fg: root.fg
       label: "Colours"
       usable: root.usable
@@ -199,6 +206,7 @@ Flickable {
     Repeater {
       model: !root.info ? []
         : root.mode !== "music" ? [{ key: "colour1", label: "Colour" }, { key: "colour2", label: "Second colour" }]
+        : root.mStyle === "scar_show" ? []
         : root.mScheme === "rainbow" ? []
         : root.mScheme === "single" ? [{ key: "mColour1", label: "Colour" }]
         : [{ key: "mColour1", label: "Low / quiet" }, { key: "mColour2", label: "High / loud" }]
@@ -265,6 +273,41 @@ Flickable {
       value: root.mSensitivity
       usable: root.usable
       onCommitted: function(v) { root.mSensitivity = v }
+    }
+    Text {
+      visible: root.mode === "music" && root.mStyle === "scar_show"
+      width: parent.width
+      wrapMode: Text.WordWrap
+      text: "Scar Show picks its colours from the sound and changes scene with the song. These set how it hears the song's parts."
+      color: root.fg; opacity: 0.6; font.family: root.fontFamily; font.pixelSize: Style.font.caption
+    }
+    ValueSlider {
+      visible: root.mode === "music" && root.mStyle === "scar_show"
+      fg: root.fg; label: "Drop: bass jump"; unit: "dB"
+      minimum: 4; maximum: 16; step: 0.5; decimals: 1
+      value: root.mDropJump; usable: root.usable
+      onCommitted: function(v) { root.mDropJump = v }
+    }
+    ValueSlider {
+      visible: root.mode === "music" && root.mStyle === "scar_show"
+      fg: root.fg; label: "Breakdown: bass dip"; unit: "dB"
+      minimum: 4; maximum: 14; step: 0.5; decimals: 1
+      value: root.mDip; usable: root.usable
+      onCommitted: function(v) { root.mDip = v }
+    }
+    ValueSlider {
+      visible: root.mode === "music" && root.mStyle === "scar_show"
+      fg: root.fg; label: "Build: rise per 2 s"; unit: "dB"
+      minimum: 0.4; maximum: 3; step: 0.1; decimals: 1
+      value: root.mRise; usable: root.usable
+      onCommitted: function(v) { root.mRise = v }
+    }
+    ValueSlider {
+      visible: root.mode === "music" && root.mStyle === "scar_show"
+      fg: root.fg; label: "Hold before a change"; unit: "s"
+      minimum: 0.3; maximum: 3; step: 0.1; decimals: 1
+      value: root.mHold; usable: root.usable
+      onCommitted: function(v) { root.mHold = v }
     }
     ChoiceRow {
       visible: !!root.info && root.uses("speed")
