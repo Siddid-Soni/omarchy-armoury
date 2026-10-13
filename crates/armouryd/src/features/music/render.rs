@@ -19,7 +19,7 @@ impl Lit {
         Self { keyboard: awake(AuraZone::Keyboard), lightbar: awake(AuraZone::Lightbar), logo: awake(AuraZone::Logo) }
     }
 
-    fn led(&self, idx: u8) -> bool {
+    pub(super) fn led(&self, idx: u8) -> bool {
         match idx {
             169..=174 => self.lightbar,
             167 | 176 | 177 => self.logo,
@@ -28,15 +28,15 @@ impl Lit {
     }
 }
 
-fn lerp(a: Rgb, b: Rgb, t: f32) -> Rgb {
+pub(super) fn lerp(a: Rgb, b: Rgb, t: f32) -> Rgb {
     let t = t.clamp(0.0, 1.0);
     std::array::from_fn(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
 }
 
-fn scale(c: Rgb, k: f32) -> Rgb { c.map(|v| (v as f32 * k.clamp(0.0, 1.0)).round() as u8) }
+pub(super) fn scale(c: Rgb, k: f32) -> Rgb { c.map(|v| (v as f32 * k.clamp(0.0, 1.0)).round() as u8) }
 
 /// Full-saturation colour; h 0..1 around the wheel.
-fn hue(h: f32) -> Rgb {
+pub(super) fn hue(h: f32) -> Rgb {
     let h6 = h.rem_euclid(1.0) * 6.0;
     let f = h6 - h6.floor();
     let (q, t) = ((255.0 * (1.0 - f)).round() as u8, (255.0 * f).round() as u8);

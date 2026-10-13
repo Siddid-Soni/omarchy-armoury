@@ -4,6 +4,7 @@ pub mod geometry;
 pub mod analyze;
 pub mod render;
 pub mod director;
+pub mod show;
 #[cfg(test)]
 mod demo;
 pub mod worker;

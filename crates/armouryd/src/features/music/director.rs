@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 /// Seconds per analysis frame.
 pub const TICK: f32 = 1.0 / 30.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section { Calm, Groove, Lift, Build, Drop, Breakdown }
 pub const SECTIONS: [Section; 6] = [Section::Calm, Section::Groove, Section::Lift, Section::Build, Section::Drop, Section::Breakdown];
 
