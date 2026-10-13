@@ -53,6 +53,7 @@ pub fn render(layout: &Layout, a: &Analysis, cfg: &MusicConfig, lit: Lit) -> Fra
     for led in &layout.leds {
         if !lit.led(led.idx) { continue; }
         let colour = match (led.place, cfg.style) {
+            (_, MusicStyle::ScarShow) => [0, 0, 0], // drawn by show.rs (it keeps state between frames)
             (Place::Key { x, row }, MusicStyle::Spectrum) => {
                 let band = ((x * BANDS as f32) as usize).min(BANDS - 1);
                 let height = top - row as f32; // 0 = bottom row

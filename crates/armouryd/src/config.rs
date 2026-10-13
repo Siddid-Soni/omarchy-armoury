@@ -214,17 +214,31 @@ pub struct MusicConfig {
     pub colour2: [u8; 3],
     /// 1–10: how far below the peak still lights up.
     pub sensitivity: u8,
+    /// Scar Show: how sharply the bass must come back for a drop (dB, 4–16).
+    pub drop_jump_db: f32,
+    /// Scar Show: how far the bass must fall below the song's usual level for a breakdown (dB, 4–14).
+    pub breakdown_dip_db: f32,
+    /// Scar Show: how fast the level must climb for a build (dB per 2 s, 0.4–3).
+    pub build_rise_db: f32,
+    /// Scar Show: how long the readings must point at a new section before it changes (s, 0.3–3).
+    pub section_hold_s: f32,
 }
 
 impl Default for MusicConfig {
     fn default() -> Self {
-        Self { on: false, style: Default::default(), scheme: Default::default(), colour1: [0x00, 0xc8, 0xff], colour2: [0xff, 0x00, 0x40], sensitivity: 5 }
+        Self { on: false, style: Default::default(), scheme: Default::default(), colour1: [0x00, 0xc8, 0xff], colour2: [0xff, 0x00, 0x40], sensitivity: 5,
+               drop_jump_db: 9.0, breakdown_dip_db: 8.0, build_rise_db: 1.2, section_hold_s: 1.0 }
     }
 }
 
 impl MusicConfig {
     pub fn validate(&self) -> Result<(), String> {
         if !(1..=10).contains(&self.sensitivity) { return Err("music sensitivity must be 1–10".into()); }
+        // `contains` is false for NaN, so NaN is rejected too
+        if !(4.0..=16.0).contains(&self.drop_jump_db) { return Err("drop bass jump must be 4–16 dB".into()); }
+        if !(4.0..=14.0).contains(&self.breakdown_dip_db) { return Err("breakdown bass dip must be 4–14 dB".into()); }
+        if !(0.4..=3.0).contains(&self.build_rise_db) { return Err("build rise must be 0.4–3 dB per 2 s".into()); }
+        if !(0.3..=3.0).contains(&self.section_hold_s) { return Err("section hold must be 0.3–3 s".into()); }
         Ok(())
     }
 }
@@ -357,12 +371,25 @@ mod tests {
     fn music_defaults_and_validation() {
         let c = MusicConfig::default();
         assert!(!c.on && c.sensitivity == 5 && c.validate().is_ok());
+        assert_eq!((c.drop_jump_db, c.breakdown_dip_db, c.build_rise_db, c.section_hold_s), (9.0, 8.0, 1.2, 1.0));
         assert!(MusicConfig { sensitivity: 0, ..c }.validate().is_err());
         assert!(MusicConfig { sensitivity: 11, ..c }.validate().is_err());
+        for bad in [
+            MusicConfig { drop_jump_db: 3.9, ..c }, MusicConfig { drop_jump_db: 16.1, ..c },
+            MusicConfig { breakdown_dip_db: 3.9, ..c }, MusicConfig { breakdown_dip_db: 14.1, ..c },
+            MusicConfig { build_rise_db: 0.3, ..c }, MusicConfig { build_rise_db: 3.1, ..c },
+            MusicConfig { section_hold_s: 0.2, ..c }, MusicConfig { section_hold_s: 3.1, ..c },
+            MusicConfig { drop_jump_db: f32::NAN, ..c },
+        ] { assert!(bad.validate().is_err(), "{bad:?}"); }
         let (cfg, err) = { let d = tempfile::tempdir().unwrap(); let p = d.path().join("c.toml");
             std::fs::write(&p, "[music]\non = true\nstyle = \"pulse\"\n").unwrap(); Config::load(&p) };
         assert!(err.is_none());
         assert_eq!((cfg.music.on, cfg.music.style, cfg.music.sensitivity), (true, armoury_proto::MusicStyle::Pulse, 5));
+        assert_eq!(cfg.music.drop_jump_db, 9.0, "old files get the defaults");
+        let (cfg, err) = { let d = tempfile::tempdir().unwrap(); let p = d.path().join("c.toml");
+            std::fs::write(&p, "[music]\nstyle = \"scar_show\"\nbuild_rise_db = 2.0\n").unwrap(); Config::load(&p) };
+        assert!(err.is_none());
+        assert_eq!((cfg.music.style, cfg.music.build_rise_db), (armoury_proto::MusicStyle::ScarShow, 2.0));
     }
 
     #[test]

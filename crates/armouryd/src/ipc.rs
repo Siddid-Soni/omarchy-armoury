@@ -1371,7 +1371,7 @@ impl Daemon {
                     Err(e) => Response::err(format!("save config: {e}")),
                 }
             }
-            Request::SetMusicConfig { style, scheme, colour1, colour2, sensitivity } => {
+            Request::SetMusicConfig { style, scheme, colour1, colour2, sensitivity, drop_jump_db, breakdown_dip_db, build_rise_db, section_hold_s } => {
                 if let Err(r) = self.write_guard().await { return r; }
                 let mut cfg = self.config.lock().await;
                 let mut m = cfg.music;
@@ -1380,6 +1380,10 @@ impl Daemon {
                 if let Some(v) = colour1 { m.colour1 = v; }
                 if let Some(v) = colour2 { m.colour2 = v; }
                 if let Some(v) = sensitivity { m.sensitivity = v; }
+                if let Some(v) = drop_jump_db { m.drop_jump_db = v; }
+                if let Some(v) = breakdown_dip_db { m.breakdown_dip_db = v; }
+                if let Some(v) = build_rise_db { m.build_rise_db = v; }
+                if let Some(v) = section_hold_s { m.section_hold_s = v; }
                 if let Err(e) = m.validate() { return Response::err(e); }
                 cfg.music = m;
                 if let Err(e) = cfg.save(&self.config_path) { return Response::err(format!("save config: {e}")); }
@@ -3163,6 +3167,11 @@ percent = [0, 10, 20, 35, 55, 75, 90, 100]
         assert!(resp.ok, "{resp:?}");
         assert_eq!(r.d.config.lock().await.music.sensitivity, 8);
         assert!(!r.d.handle(req(serde_json::json!({"cmd":"set_music_config","sensitivity":0}))).await.ok, "validated");
+        let resp = r.d.handle(req(serde_json::json!({"cmd":"set_music_config","style":"scar_show","drop_jump_db":12,"breakdown_dip_db":6,"build_rise_db":0.8,"section_hold_s":1.5}))).await;
+        assert!(resp.ok, "{resp:?}");
+        let m = r.d.config.lock().await.music;
+        assert_eq!((m.style, m.drop_jump_db, m.breakdown_dip_db, m.build_rise_db, m.section_hold_s), (armoury_proto::MusicStyle::ScarShow, 12.0, 6.0, 0.8, 1.5));
+        assert!(!r.d.handle(req(serde_json::json!({"cmd":"set_music_config","drop_jump_db":20}))).await.ok, "validated");
     }
 
     #[tokio::test]

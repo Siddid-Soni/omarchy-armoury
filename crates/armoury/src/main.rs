@@ -283,7 +283,7 @@ enum MusicAction {
     Toggle,
     /// Change settings; unspecified ones keep their value
     Set {
-        #[arg(long, value_parser = ["spectrum", "pulse"])]
+        #[arg(long, value_parser = ["spectrum", "pulse", "scar-show", "scar_show"])]
         style: Option<String>,
         #[arg(long, value_parser = ["gradient", "rainbow", "single"])]
         scheme: Option<String>,
@@ -296,6 +296,18 @@ enum MusicAction {
         /// 1–10: how much of the music lights up
         #[arg(long, value_parser = clap::value_parser!(u8).range(1..=10))]
         sensitivity: Option<u8>,
+        /// Scar Show: how sharply the bass must come back for a drop, 4–16 dB
+        #[arg(long)]
+        drop_jump: Option<f32>,
+        /// Scar Show: how far the bass must dip for a breakdown, 4–14 dB
+        #[arg(long)]
+        breakdown_dip: Option<f32>,
+        /// Scar Show: how fast the level must climb for a build, 0.4–3 dB per 2 s
+        #[arg(long)]
+        build_rise: Option<f32>,
+        /// Scar Show: how long before the section changes, 0.3–3 s
+        #[arg(long)]
+        hold: Option<f32>,
     },
 }
 
@@ -583,6 +595,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             println!("Scheme      {}", m["scheme"].as_str().unwrap_or("-"));
             println!("Colours     {} {}", hex(&m["colour1"]), hex(&m["colour2"]));
             println!("Sensitivity {}", m["sensitivity"]);
+            if m["style"] == "scar_show" {
+                println!("Drop jump   {} dB", m["drop_jump_db"]);
+                println!("Bass dip    {} dB", m["breakdown_dip_db"]);
+                println!("Build rise  {} dB per 2 s", m["build_rise_db"]);
+                println!("Hold        {} s", m["section_hold_s"]);
+            }
         }
         Cmd::Music { action: Some(MusicAction::On) } => { call(&Request::SetMusic { on: true })?; }
         Cmd::Music { action: Some(MusicAction::Off) } => { call(&Request::SetMusic { on: false })?; }
@@ -590,12 +608,13 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let s: Snapshot = serde_json::from_value(call(&Request::Status)?)?;
             call(&Request::SetMusic { on: s.lighting.music != armoury_proto::MusicState::On })?;
         }
-        Cmd::Music { action: Some(MusicAction::Set { style, scheme, color1, color2, sensitivity }) } => {
-            let enm = |v: Option<String>| v.map(serde_json::Value::String);
+        Cmd::Music { action: Some(MusicAction::Set { style, scheme, color1, color2, sensitivity, drop_jump, breakdown_dip, build_rise, hold }) } => {
+            let enm = |v: Option<String>| v.map(|s| serde_json::Value::String(s.replace('-', "_")));
             call(&Request::SetMusicConfig {
                 style: enm(style).map(serde_json::from_value).transpose()?,
                 scheme: enm(scheme).map(serde_json::from_value).transpose()?,
                 colour1: color1, colour2: color2, sensitivity,
+                drop_jump_db: drop_jump, breakdown_dip_db: breakdown_dip, build_rise_db: build_rise, section_hold_s: hold,
             })?;
         }
         Cmd::Keystone { action: None } => {

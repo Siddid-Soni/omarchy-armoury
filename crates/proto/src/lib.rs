@@ -146,6 +146,9 @@ pub enum MusicStyle {
     Spectrum,
     /// Everything follows the loudness.
     Pulse,
+    /// One scene per part of the song (calm, groove, lift, build, drop, breakdown), built on
+    /// the deck's stripe, space bar, light bar and lid; colours from the sound.
+    ScarShow,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -643,6 +646,10 @@ pub enum Request {
         #[serde(default)] colour1: Option<[u8; 3]>,
         #[serde(default)] colour2: Option<[u8; 3]>,
         #[serde(default)] sensitivity: Option<u8>,
+        #[serde(default)] drop_jump_db: Option<f32>,
+        #[serde(default)] breakdown_dip_db: Option<f32>,
+        #[serde(default)] build_rise_db: Option<f32>,
+        #[serde(default)] section_hold_s: Option<f32>,
     },
 }
 
@@ -851,7 +858,11 @@ mod tests {
         let r: Request = serde_json::from_str(r#"{"cmd":"set_music","on":true}"#).unwrap();
         assert_eq!(r, Request::SetMusic { on: true });
         let r: Request = serde_json::from_str(r#"{"cmd":"set_music_config","style":"pulse","colour1":[1,2,3]}"#).unwrap();
-        assert_eq!(r, Request::SetMusicConfig { style: Some(MusicStyle::Pulse), scheme: None, colour1: Some([1, 2, 3]), colour2: None, sensitivity: None });
+        assert_eq!(r, Request::SetMusicConfig { style: Some(MusicStyle::Pulse), scheme: None, colour1: Some([1, 2, 3]), colour2: None, sensitivity: None,
+            drop_jump_db: None, breakdown_dip_db: None, build_rise_db: None, section_hold_s: None });
+        let r: Request = serde_json::from_str(r#"{"cmd":"set_music_config","style":"scar_show","drop_jump_db":10.5,"section_hold_s":2}"#).unwrap();
+        assert_eq!(r, Request::SetMusicConfig { style: Some(MusicStyle::ScarShow), scheme: None, colour1: None, colour2: None, sensitivity: None,
+            drop_jump_db: Some(10.5), breakdown_dip_db: None, build_rise_db: None, section_hold_s: Some(2.0) });
         let l: LightingState = serde_json::from_str(r#"{"brightness":3,"on_ac":true}"#).unwrap();
         assert_eq!((l.music, l.music_error), (MusicState::Unavailable, None), "older snapshots still parse");
     }
