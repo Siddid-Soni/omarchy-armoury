@@ -3,7 +3,9 @@
 //! back. Frames go over USB HID to the keyboard's controller only (no EC/ACPI calls).
 use super::analyze::{Analyzer, CHUNK};
 use super::perkey::{Frame, KEYSTONE_ANIMATION, Layout, PACKET_LEN, init_packet, keystone_animation_packets, packets};
+use super::director::Tune;
 use super::render::{Lit, render};
+use super::show::Show;
 use crate::config::MusicConfig;
 use armoury_proto::MusicState;
 use std::sync::{Arc, Mutex};
@@ -83,6 +85,15 @@ fn suspended_total() -> Duration {
 
 /// Whether the laptop slept between two `suspended_total` readings.
 fn slept(before: Duration, now: Duration) -> bool { now.saturating_sub(before) >= SLEPT }
+
+/// A new config needs a fresh Scar Show: the style or a detection setting changed.
+fn show_reset(old: &MusicConfig, new: &MusicConfig) -> bool { old.style != new.style || Tune::from(old) != Tune::from(new) }
+
+/// A fresh Scar Show, seeded from the clock (the seed only varies its sparks and starting hue).
+fn new_show(cfg: &MusicConfig) -> Show {
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+    Show::new(Tune::from(cfg), seed)
+}
 /// How often band levels go to the UI.
 const BANDS_EVERY: Duration = Duration::from_millis(100);
 /// More failures than this within a minute: music turns itself off.
@@ -175,11 +186,14 @@ async fn session(
     // the frame to enter direct mode with once it has played
     let mut latest: Option<Frame> = None;
     let mut bands_at: Option<Instant> = None;
+    // Scar Show keeps state between frames: stepped on every chunk, drawn when a frame goes out
+    let mut show: Option<Show> = None;
     loop {
         tokio::select! {
             chunk = cap.next() => {
                 let chunk = match chunk { Ok(c) => c, Err(e) => return End::Failed(format!("audio capture: {e}")) };
                 let a = analyzer.feed(&chunk, cfg.sensitivity);
+                if cfg.style == armoury_proto::MusicStyle::ScarShow { show.get_or_insert_with(|| new_show(cfg)).step(&a); } else { show = None; }
                 let now = Instant::now();
                 if let Some(b) = &io.bands && bands_at.is_none_or(|t| now.duration_since(t) >= BANDS_EVERY) {
                     b.send_replace(a.bands.to_vec());
@@ -191,7 +205,7 @@ async fn session(
                 if slept(suspended, s) { need_init = true; }
                 suspended = s;
                 // no frames while the animation plays: it holds black until direct mode
-                if animation_end.is_some() { latest = Some(render(layout, &a, cfg, lit)); continue; }
+                if animation_end.is_some() { latest = Some(match &show { Some(s) => s.frame(lit), None => render(layout, &a, cfg, lit) }); continue; }
                 if std::mem::take(&mut need_init) {
                     out.push(init_packet());
                     last = None; // repaint after entering direct mode
@@ -200,7 +214,7 @@ async fn session(
                     last = None;
                     repaint_at = now;
                 }
-                let frame = render(layout, &a, cfg, lit);
+                let frame = match &show { Some(s) => s.frame(lit), None => render(layout, &a, cfg, lit) };
                 if last.as_ref() == Some(&frame) { continue; }
                 out.extend(packets(&frame));
                 if let Err(e) = kb.write(out).await { return End::Failed(format!("keyboard: {e}")); }
@@ -227,7 +241,7 @@ async fn session(
                     if !on { *ack = a; return End::Stopped; }
                     if let Some(a) = a { let _ = a.send(()); }
                 }
-                Some(Cmd::Config(c)) => { *cfg = c; last = None; }
+                Some(Cmd::Config(c)) => { if show_reset(cfg, &c) { show = None; } *cfg = c; last = None; }
                 Some(Cmd::Lit(l)) => { lit = l; *lit_override = Some(l); last = None; }
                 // back from the idle dim: enter direct mode again (the keyboard was dark anyway)
                 Some(Cmd::Idle(i)) => { *idle = i; last = None; if !i { need_init = true; } }
@@ -459,6 +473,46 @@ mod tests {
         let l = log(&r);
         assert_eq!(l[n], "init+frame", "{l:?}");
         assert!(l[n + 1..].iter().all(|l| l == "frame"), "once: {l:?}");
+    }
+
+    fn start_with(cfg: MusicConfig) -> Rig {
+        // as `start`, with a given config
+        let bands = tokio::sync::watch::Sender::new(Vec::new());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let audio = Arc::new(Mutex::new(None));
+        let kb_fail = Arc::new(Mutex::new(false));
+        let (a, l, f) = (audio.clone(), log.clone(), kb_fail.clone());
+        let l2 = log.clone();
+        let io = Io {
+            bands: Some(bands.clone()),
+            capture: Box::new(move || { let (tx, rx) = mpsc::unbounded_channel(); *a.lock().unwrap() = Some(tx); Ok(Box::new(FakeCap(rx)) as Box<dyn Capture>) }),
+            keyboard: Box::new(move || Ok(Box::new(FakeKb { log: l.clone(), fail: f.clone() }) as Box<dyn Keyboard>)),
+            effects: Arc::new(FakeFx(l2)),
+        };
+        let (tx, rx) = mpsc::channel(8);
+        let status: Status = Arc::new(Mutex::new((MusicState::Unavailable, None)));
+        tokio::spawn(run_worker(io, layout_for("G533ZW"), rx, status.clone(), cfg));
+        Rig { audio, cmds: tx, log, status, kb_fail, bands: bands.subscribe() }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn scar_show_streams_frames_entering_direct_mode_once() {
+        let r = start_with(MusicConfig { on: true, style: armoury_proto::MusicStyle::ScarShow, ..MusicConfig::default() });
+        r.cmds.send(Cmd::Env { active: true }).await.unwrap(); settle().await;
+        play(&r, (0..300).map(tone)).await; // ~10 s
+        let l = log(&r);
+        assert_eq!(l[0], "init+frame");
+        assert_eq!(l.iter().filter(|l| l.starts_with("init+")).count(), 1, "{:?}", &l[..5]);
+        assert!(l.len() > 20, "Scar Show animates even on a steady tone: {}", l.len());
+    }
+
+    #[test]
+    fn config_change_resets_show_only_when_it_matters() {
+        let c = MusicConfig { style: armoury_proto::MusicStyle::ScarShow, ..MusicConfig::default() };
+        assert!(!show_reset(&c, &MusicConfig { colour1: [1, 2, 3], ..c }), "colours don't matter to Scar Show");
+        assert!(!show_reset(&c, &MusicConfig { sensitivity: 9, ..c }), "sensitivity is read per frame");
+        assert!(show_reset(&c, &MusicConfig { drop_jump_db: 12.0, ..c }));
+        assert!(show_reset(&c, &MusicConfig { style: armoury_proto::MusicStyle::Spectrum, ..c }));
     }
 
     #[test]
