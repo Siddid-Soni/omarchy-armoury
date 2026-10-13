@@ -1,0 +1,532 @@
+<title>G533 Music Lighting Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: control strip, a large deck "stage" with a detail rail, the show's director panel, then every style running live. Single dark look: LEDs read on a dark chassis. */
+:root {
+  --bg: #0a0b0e;
+  --panel: #121419;
+  --line: #242832;
+  --fg: #e7e8ec;
+  --muted: #8d93a1;
+  --accent: #ff3049;
+  --chip: #1a1d24;
+  --calm: #4f74b8; --groove: #2fa58a; --lift: #c9b23a; --build: #e0842b; --drop: #ff3049; --breakdown: #8a63d2;
+  --display: "Chakra Petch", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 56px; display: grid; gap: 24px; }
+header { display: grid; gap: 6px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 clamp(28px, 4.4vw, 44px)/1.05 var(--display); margin: 0; letter-spacing: .01em; text-wrap: balance; }
+h2 { font: 600 20px/1.2 var(--display); margin: 0; letter-spacing: .02em; }
+h3 { font: 600 16px/1.2 var(--display); margin: 0; letter-spacing: .02em; }
+p { margin: 0; }
+code { font-family: var(--mono); font-size: 12.5px; }
+.lede { color: var(--muted); max-width: 72ch; }
+.small { font-size: 13px; color: var(--muted); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 500 13px var(--body); padding: 6px 11px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--chip); color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+button.btn, label.btn { border: 1px solid var(--line); background: var(--chip); color: var(--fg); font: 500 13px var(--body); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+button:focus-visible, label.btn:focus-within, select:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select { background: var(--chip); color: var(--fg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; font: 13px var(--body); }
+input[type=color] { width: 34px; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--chip); padding: 2px; cursor: pointer; }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+input[type=range] { accent-color: var(--accent); width: 130px; }
+.filename { font: 12px var(--mono); color: var(--muted); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.deck { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.deck canvas { display: block; width: 100%; height: auto; aspect-ratio: 18.95 / 10.55; }
+.tip { position: absolute; pointer-events: none; font: 12px var(--mono); background: #000c; color: var(--fg); border: 1px solid var(--line); padding: 3px 7px; border-radius: 5px; white-space: nowrap; }
+.rail { display: grid; gap: 14px; min-width: 0; }
+.rail .name { font: 700 26px/1.1 var(--display); }
+.rail ul { margin: 0; padding-left: 18px; color: var(--muted); display: grid; gap: 4px; font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 5px 7px; border-radius: 5px; background: var(--chip); border: 1px solid var(--line); color: var(--muted); }
+.chip.ship { color: #7fd6a4; border-color: #2d5a42; }
+.chip.frame { color: #8fc3ff; border-color: #2c4766; }
+.chip.need { color: #ffb36b; border-color: #6a4626; }
+.now { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.now .sec { font: 700 24px/1 var(--display); letter-spacing: .03em; }
+.now .lbl { font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.now .val { font: 13px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.meter canvas { width: 100%; height: 92px; display: block; }
+.meter .cap { font: 11px var(--mono); color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+
+.director { display: grid; gap: 16px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.director .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: baseline; }
+.tl { display: grid; gap: 6px; }
+.tl canvas { width: 100%; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 12px var(--mono); color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.dgrid > div { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.covers { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.covers button { padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; line-height: 0; }
+.covers button[aria-pressed="true"] { border-color: var(--fg); }
+.covers canvas { width: 46px; height: 46px; border-radius: 4px; }
+.swatches { display: flex; gap: 8px; align-items: center; font: 12px var(--mono); color: var(--muted); }
+.swatches span.sw { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
+.tune { display: grid; grid-template-columns: auto auto 3.5em; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--muted); }
+.tune output { font: 12px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+.card[aria-pressed="true"] { border-color: var(--accent); }
+.card canvas { width: 100%; height: auto; aspect-ratio: 18.95 / 10.55; display: block; border-radius: 6px; }
+.card .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card p { color: var(--muted); font-size: 13px; }
+.note { color: var(--muted); font-size: 13px; max-width: 80ch; }
+
+@media (max-width: 960px) { .stage { grid-template-columns: 1fr; } .grid, .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .grid, .dgrid { grid-template-columns: 1fr; } .wrap { padding-inline: 16px; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">ROG Strix Scar 15 · G533ZW · 178 LEDs</div>
+    <h1>Music lighting for the G533</h1>
+    <p class="lede">The Scar Show prototype works out which part of the song is playing and gives each part its own scene, built on the deck's stripe, the space bar, the front light bar and the lid. It uses the real per-key map from <code>perkey.rs</code> and the daemon's analysis rules (18 bands, 30 frames a second). Play the demo song or one of your own files, and watch the section timeline below the deck.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Playback">
+    <div class="ctl">Source
+      <div class="seg" role="group" aria-label="Audio source">
+        <button id="srcDemo" aria-pressed="true">Demo song</button>
+        <button id="srcFile" aria-pressed="false">Audio file</button>
+      </div>
+      <label class="btn" for="file">Choose file…<input id="file" type="file" accept="audio/*"></label>
+      <span class="filename" id="fname">no file</span>
+    </div>
+    <button class="btn" id="play">Pause</button>
+    <div class="ctl"><label><input type="checkbox" id="labels" checked> Zone labels</label></div>
+    <div class="ctl" id="schemeCtl"><label for="scheme">Other styles</label>
+      <select id="scheme"><option value="gradient">Gradient</option><option value="rainbow">Rainbow</option><option value="single">Single</option></select>
+      <input type="color" id="c1" value="#00c8ff" aria-label="Colour 1"><input type="color" id="c2" value="#ff0040" aria-label="Colour 2">
+    </div>
+  </div>
+
+  <section class="stage">
+    <div class="deck" id="deck"><canvas id="main" width="1200" height="668" aria-label="Laptop deck with the selected style"></canvas><div class="tip" id="tip" hidden></div></div>
+    <aside class="rail">
+      <div class="chips" id="chips"></div>
+      <div class="name" id="sname"></div>
+      <div class="now" id="now">
+        <span class="lbl">Section</span><span class="sec" id="secName">Calm</span>
+        <span class="lbl">Demo</span><span class="val" id="secTrue">–</span>
+        <span class="lbl">For</span><span class="val" id="secFor">0.0 s</span>
+      </div>
+      <p id="swhat"></p>
+      <ul id="suses"></ul>
+      <div class="meter">
+        <canvas id="meter" width="600" height="184" aria-label="Live analysis: 18 bands, loudness, left and right, beat"></canvas>
+        <div class="cap"><span>40 Hz</span><span>18 bands</span><span>16 kHz</span><span>loud · L R · beat</span></div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="director" id="director">
+    <div class="head">
+      <h2>Director</h2>
+      <span class="small">The last 60 seconds. Top row: the section the show detected. Bottom row (demo song only): the section the demo is really in.</span>
+    </div>
+    <div class="tl">
+      <canvas id="timeline" width="1200" height="96" aria-label="Section timeline"></canvas>
+      <canvas id="traces" width="1200" height="150" aria-label="Detector readings over the last 20 seconds"></canvas>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="dgrid">
+      <div>
+        <h3>Preview a scene</h3>
+        <div class="seg" role="group" aria-label="Scene" id="force"></div>
+        <p class="small">"Auto" follows the music. The others hold one scene so you can look at it; Build and Drop replay every few seconds.</p>
+        <h3>Jump in the demo song</h3>
+        <div class="seg" role="group" aria-label="Demo song part" id="jump"></div>
+      </div>
+      <div>
+        <h3>Colours</h3>
+        <div class="seg" role="group" aria-label="Palette source">
+          <button id="palSound" aria-pressed="true">From the sound</button>
+          <button id="palArt" aria-pressed="false">From album art</button>
+        </div>
+        <div class="covers" id="covers">
+          <label class="btn" for="cover">Cover image…<input id="cover" type="file" accept="image/*"></label>
+        </div>
+        <div class="swatches"><span class="sw" id="sw1"></span><span class="sw" id="sw2"></span><span class="sw" id="sw3"></span><span id="swText">main · accent · highlight</span></div>
+        <p class="small">The daemon would read the cover from your player (MPRIS) when the track changes. Here, pick a sample cover or one of your own images.</p>
+      </div>
+      <div>
+        <h3>Detection</h3>
+        <div class="tune">
+          <label for="tJump">Drop: bass jump</label><input type="range" id="tJump" min="4" max="16" step="0.5"><output id="oJump"></output>
+          <label for="tDip">Breakdown: bass dip</label><input type="range" id="tDip" min="4" max="14" step="0.5"><output id="oDip"></output>
+          <label for="tRise">Build: rise per 2 s</label><input type="range" id="tRise" min="0.4" max="3" step="0.1"><output id="oRise"></output>
+          <label for="tHold">Hold before a change</label><input type="range" id="tHold" min="0.3" max="3" step="0.1"><output id="oHold"></output>
+        </div>
+        <button class="btn" id="tReset">Reset detection</button>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:grid;gap:14px">
+    <h2>All styles, live</h2>
+    <div class="grid" id="grid"></div>
+    <p class="note">The deck is the dashboard's lighting tile (<code>KeyboardPreview.qml</code>) with each light given its LED from <code>perkey.rs</code>. LEDs with no key on this layout are not drawn: <span id="undrawn"></span>, and the Keystone LED (175). The other styles use the colour scheme the app has today: Gradient blends colour 1 into colour 2, Rainbow runs red (bass) to violet (treble), Single uses colour 1. The Keystone LED stays off in every style.</p>
+  </section>
+</div>
+
+<script src="core.js"></script>
+<script>
+(() => {
+const L = window.Lab, { TICK, leds, SPC, SECTIONS, SECTION_LABEL } = L;
+const ASPECT = L.VIEW.w / L.VIEW.h;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const SEC_COL = Object.fromEntries(SECTIONS.map(s => [s, css("--" + s)]));
+const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+const toHex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+
+// ---------- engine state ----------
+const analyzer = L.makeAnalyzer();
+const tune = { ...L.DEFAULT_TUNE };
+let director = L.makeDirector(tune);
+const show = L.makeShow(), soundPal = L.makeSoundPalette();
+let palMode = "sound", artPal = null, P = null;
+let force = "auto", forceT = 0;
+const states = L.STYLES.map(st => ({ st, fn: st.show ? null : st.make(), frame: {} }));
+let selected = "show";
+let source = "demo", running = true, t = 0, beatHold = 0, A = null, D = null, truth = null;
+const hist = []; // per tick: [detected, truth|null, intensity, bassPres, rise, tension]
+
+// ---------- audio file: Web Audio, same band edges and tilt as analyze.rs ----------
+let audio = null;
+const SILENT = { rawDb: new Array(L.B).fill(-120), rmsDb: -120, lDb: -120, rDb: -120 };
+function fileFrame() {
+  if (!audio || audio.el.paused) return SILENT;
+  const { an, aL, aR, ctx, freq, time } = audio;
+  an.getFloatFrequencyData(freq);
+  const binHz = ctx.sampleRate / an.fftSize, edge = k => 40 * (16000 / 40) ** (k / L.B);
+  const rawDb = [];
+  for (let k = 0; k < L.B; k++) {
+    const lo = Math.floor(edge(k) / binHz), hi = Math.max(lo + 1, Math.floor(edge(k + 1) / binHz));
+    let m = -200; for (let i = lo; i < hi && i < freq.length; i++) m = Math.max(m, freq[i]);
+    rawDb.push(m + 3 * Math.log2(Math.sqrt(edge(k) * edge(k + 1)) / 1000));
+  }
+  const rms = node => { node.getFloatTimeDomainData(time); let s = 0; for (const v of time) s += v * v; return 20 * Math.log10(Math.max(1e-9, Math.sqrt(s / time.length))); };
+  return { rawDb, rmsDb: rms(an), lDb: rms(aL), rDb: rms(aR) };
+}
+
+function tick() {
+  let fr;
+  if (source === "demo") { fr = L.songFrame(t); truth = fr.part; } else { fr = fileFrame(); truth = null; }
+  A = analyzer(fr);
+  D = director.step(fr, A);
+  t += TICK;
+  beatHold = A.beat ? 4 : beatHold - 1;
+  // scene shown: the director's, or a held preview
+  let d = D;
+  if (force !== "auto") {
+    forceT += TICK;
+    const loop = force === "drop" ? 8 : force === "build" ? 12 : 1e9;
+    const entered = forceT % loop < TICK;
+    const secT = forceT % loop;
+    d = { ...D, sec: force, secT, entered, tension: force === "build" ? Math.min(1, secT / (loop * .85)) : D.tension };
+  }
+  const sp = soundPal(A, d);
+  P = palMode === "art" && artPal ? artPal : sp;
+  for (const s of states) {
+    const f = {};
+    if (s.st.show) show(A, d, P, t, f); else s.fn(A, f);
+    s.frame = f;
+  }
+  hist.push([d.sec, truth ? truth.sec : null, D.intensity, D.bassPres, D.rise, d.tension]);
+  if (hist.length > 1800) hist.shift();
+}
+
+// ---------- drawing ----------
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+const LOGO = new Path2D(L.LOGO_PATH);
+function drawDeck(cv, frame, opt) {
+  const ctx = cv.getContext("2d"), V = L.VIEW, s = cv.width / V.w;
+  ctx.setTransform(s, 0, 0, s, -V.x0 * s, -V.y0 * s);
+  ctx.fillStyle = "#0d0e11"; ctx.fillRect(V.x0, V.y0, V.w, V.h);
+  // lid edge and deck, inside the light bar
+  ctx.fillStyle = "#14161b"; rr(ctx, L.MIN_X + .2, -2.05, L.MAX_X - L.MIN_X - .4, 1.75, .25); ctx.fill();
+  ctx.fillStyle = "#17191e"; rr(ctx, L.MIN_X + L.BAR_T + .12, -.2, L.MAX_X - L.MIN_X - 2 * L.BAR_T - .24, L.MAX_Y - L.BAR_T + .08, .35); ctx.fill();
+  // the diagonal stripe printed on the deck
+  const S = L.STRIPE, dx = S.x1 - S.x0, dy = S.y1 - S.y0, n = Math.hypot(dx, dy), ox = dy / n * S.half, oy = -dx / n * S.half;
+  ctx.save(); ctx.beginPath(); ctx.moveTo(S.x0 - ox, S.y0 - oy); ctx.lineTo(S.x0 + ox, S.y0 + oy); ctx.lineTo(S.x1 + ox, S.y1 + oy); ctx.lineTo(S.x1 - ox, S.y1 - oy); ctx.closePath();
+  ctx.fillStyle = "rgba(255,255,255,.16)"; ctx.fill(); ctx.restore();
+  const kr = .12;
+  for (const l of leds) {
+    const c = frame[l.idx] || [0, 0, 0], lit = Math.max(...c) / 255;
+    const col = L.add(l.key ? [30, 32, 38] : [26, 28, 33], c);
+    if (opt.glow && lit > .05) { ctx.shadowColor = `rgba(${c},${Math.min(.9, lit)})`; ctx.shadowBlur = 1.6 * lit * s / 4; } else ctx.shadowBlur = 0;
+    ctx.fillStyle = `rgb(${col})`;
+    if (l.logo) {
+      const [x, y, w, h] = l.rects[0];
+      ctx.save(); ctx.translate(x, y); ctx.scale(w / 8662, h / 5083); ctx.translate(1, 1); ctx.fill(LOGO, "evenodd"); ctx.restore();
+    } else for (const [x, y, w, h] of l.rects) { rr(ctx, x, y, w, h, l.key ? (l.multi ? .06 : kr) : BAR_R); ctx.fill(); }
+  }
+  ctx.shadowBlur = 0;
+  if (opt.labels) {
+    ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = .045; ctx.setLineDash([.12, .08]);
+    for (const l of leds) if (l.onStripe) { const [x, y, w, h] = l.rects[0]; rr(ctx, x - .05, y - .05, w + .1, h + .1, kr + .04); ctx.stroke(); }
+    ctx.setLineDash([]);
+    ctx.font = `.3px "IBM Plex Mono", monospace`; ctx.fillStyle = "rgba(200,205,215,.6)"; ctx.textBaseline = "middle";
+    ctx.textAlign = "left"; ctx.fillText("logo 167", 2.15, -1.03);
+    ctx.fillText("display bar 176", 5.95, -1.5); ctx.fillText("177", 11.25, -1.5);
+    ctx.fillText("front light bar 174 → 169 (left → right)", 1.9, L.MAX_Y + .25);
+    ctx.save(); ctx.translate(L.MIN_X - .25, 3.6); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText("174", 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(L.MAX_X + .25, 3.6); ctx.rotate(Math.PI / 2); ctx.textAlign = "center"; ctx.fillText("169", 0, 0); ctx.restore();
+    ctx.textAlign = "center"; ctx.fillText("space bar 130–133", SPC.x, 6.65);
+    ctx.fillStyle = "rgba(200,205,215,.6)"; ctx.textAlign = "left"; ctx.fillText("stripe · dashed keys touch it", 9.2, 7.05);
+  }
+}
+const BAR_R = L.BAR_T / 2;
+function drawMeter() {
+  const cv = document.getElementById("meter"), ctx = cv.getContext("2d"), w = cv.width, h = cv.height, bw = (w * .72) / L.B;
+  ctx.clearRect(0, 0, w, h);
+  const bandCol = b => P ? L.lerp(P.main, P.accent, b / (L.B - 1)) : [200, 200, 200];
+  A.bands.forEach((v, b) => { ctx.fillStyle = `rgb(${bandCol(b)})`; ctx.globalAlpha = .2; ctx.fillRect(b * bw + 2, 4, bw - 4, h - 8); ctx.globalAlpha = 1; ctx.fillRect(b * bw + 2, h - 4 - v * (h - 8), bw - 4, v * (h - 8)); });
+  const x0 = w * .76, cw = w * .06;
+  [A.loud, A.L, A.R].forEach((v, i) => { ctx.fillStyle = "#23262e"; ctx.fillRect(x0 + i * (cw + 6), 4, cw, h - 8); ctx.fillStyle = "#cfd3dc"; ctx.fillRect(x0 + i * (cw + 6), h - 4 - v * (h - 8), cw, v * (h - 8)); });
+  ctx.fillStyle = beatHold > 0 ? css("--accent") : "#2a2d35"; ctx.beginPath(); ctx.arc(w - 18, h / 2, 12, 0, Math.PI * 2); ctx.fill();
+}
+function fitCanvas(cv, hCss) { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); const W2 = Math.round(r.width * d), H2 = Math.round(hCss * d); if (cv.width !== W2 || cv.height !== H2) { cv.width = W2; cv.height = H2; } return d; }
+function drawTimeline() {
+  const cv = document.getElementById("timeline"), d = fitCanvas(cv, 96), ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  const n = 1800, cw = w / n, rowH = 30 * d, gap = 8 * d, y1 = 14 * d, y2 = y1 + rowH + gap;
+  ctx.font = `${11 * d}px "IBM Plex Mono", monospace`; ctx.fillStyle = css("--muted"); ctx.textBaseline = "alphabetic";
+  ctx.fillText("detected", 0, 10 * d); if (source === "demo") ctx.fillText("demo song", 0, y2 - 3 * d);
+  const off = n - hist.length;
+  let runStart = 0;
+  const flush = (row, y) => {
+    let cur = null, start = 0;
+    for (let i = 0; i <= hist.length; i++) {
+      const v = i < hist.length ? hist[i][row] : undefined;
+      if (v !== cur) { if (cur) { ctx.fillStyle = SEC_COL[cur]; ctx.fillRect((off + start) * cw, y, (i - start) * cw - 1, rowH); } cur = v; start = i; }
+    }
+  };
+  flush(0, y1);
+  if (source === "demo") flush(1, y2);
+  ctx.fillStyle = css("--muted");
+  for (let s = 0; s <= 60; s += 10) { const x = w - s * 30 * cw; ctx.fillRect(Math.min(w - 1, x), h - 6 * d, 1, 6 * d); }
+  ctx.textAlign = "right"; ctx.fillText("now", w, h - 8 * d); ctx.textAlign = "left"; ctx.fillText("−60 s", 0, h - 8 * d);
+}
+function drawTraces() {
+  const cv = document.getElementById("traces"), d = fitCanvas(cv, 150), ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#1f232b"; ctx.lineWidth = 1; for (let g = 0; g <= 4; g++) { const y = 6 * d + (h - 12 * d) * g / 4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  const n = 600, seg = hist.slice(-n), off = n - seg.length;
+  const lines = [
+    [2, v => v, "#e7e8ec", "loudness vs song peak"],
+    [3, v => .5 + v / 30, "#e0a33b", "bass presence (dB, middle = usual)"],
+    [4, v => .5 + v / 8, "#5ec8ff", "rise per 2 s"],
+    [5, v => v, css("--accent"), "build tension"],
+  ];
+  for (const [k, f, col] of lines) {
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5 * d; ctx.beginPath();
+    seg.forEach((r, i) => { const x = (off + i) / n * w, y = 6 * d + (1 - L.clamp(f(r[k]))) * (h - 12 * d); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+  }
+  // build threshold
+  ctx.setLineDash([4 * d, 4 * d]); ctx.strokeStyle = "#5ec8ff88"; const ty = 6 * d + (1 - L.clamp(.5 + tune.rise / 8)) * (h - 12 * d);
+  ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(w, ty); ctx.stroke(); ctx.setLineDash([]);
+  if (!document.getElementById("legend").dataset.done) {
+    document.getElementById("legend").innerHTML =
+      SECTIONS.map(s => `<span><i style="background:${SEC_COL[s]}"></i>${SECTION_LABEL[s]}</span>`).join("") +
+      lines.map(l => `<span><i style="background:${l[2]}"></i>${l[3]}</span>`).join("") + `<span>last 20 s · dashed: build threshold</span>`;
+    document.getElementById("legend").dataset.done = "1";
+  }
+}
+const secName = document.getElementById("secName"), secTrue = document.getElementById("secTrue"), secFor = document.getElementById("secFor");
+function drawNow() {
+  const shown = hist.length ? hist[hist.length - 1][0] : "calm";
+  secName.textContent = SECTION_LABEL[shown] + (force !== "auto" ? " (preview)" : "");
+  secName.style.color = SEC_COL[shown];
+  secTrue.textContent = truth ? `${truth.name} · bar ${Math.floor(truth.bar) + 1} of ${L.ARR_START.at(-1) + L.ARR.at(-1)[2]}` : "–";
+  secFor.textContent = force !== "auto" ? "held" : `${D.secT.toFixed(1)} s`;
+  const sw = [P.main, P.accent, P.hi];
+  ["sw1", "sw2", "sw3"].forEach((id, i) => document.getElementById(id).style.background = `rgb(${sw[i]})`);
+}
+
+// ---------- UI ----------
+const grid = document.getElementById("grid"), main = document.getElementById("main"), cards = {};
+for (const s of states) {
+  const b = document.createElement("button");
+  b.className = "card"; b.setAttribute("aria-pressed", String(s.st.id === selected));
+  b.innerHTML = `<canvas width="600" height="334"></canvas><div class="row"><h3></h3><span class="chip ${s.st.tag[0]}">${s.st.tag[1]}</span></div><p></p>`;
+  b.querySelector("h3").textContent = s.st.name;
+  b.querySelector("p").textContent = s.st.what.split(". ")[0] + ".";
+  b.onclick = () => select(s.st.id);
+  grid.append(b); cards[s.st.id] = b;
+}
+function select(id) {
+  selected = id;
+  for (const k in cards) cards[k].setAttribute("aria-pressed", String(k === id));
+  const st = L.STYLES.find(s => s.id === id);
+  document.getElementById("sname").textContent = st.name;
+  document.getElementById("swhat").textContent = st.what;
+  document.getElementById("suses").innerHTML = st.uses.map(u => `<li>${u}</li>`).join("");
+  document.getElementById("chips").innerHTML = `<span class="chip ${st.tag[0]}">${st.tag[1]}</span>`;
+  document.getElementById("now").hidden = !st.show;
+  try { localStorage.setItem("g533-style", id); } catch {}
+}
+try { const s = localStorage.getItem("g533-style"); if (s && L.STYLES.some(x => x.id === s)) selected = s; } catch {}
+select(selected);
+
+function draw() {
+  for (const s of states) drawDeck(cards[s.st.id].querySelector("canvas"), s.frame, { glow: false, labels: false });
+  drawDeck(main, states.find(s => s.st.id === selected).frame, { glow: true, labels: labelsEl.checked });
+  drawMeter(); drawTimeline(); drawTraces(); drawNow();
+}
+const labelsEl = document.getElementById("labels");
+let last = performance.now(), acc = 0;
+function loop(now) {
+  if (running) { acc += Math.min(.25, (now - last) / 1000); while (acc >= TICK) { tick(); acc -= TICK; } draw(); }
+  last = now; requestAnimationFrame(loop);
+}
+function sizeMain() { const r = main.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); main.width = Math.round(r.width * d); main.height = Math.round(r.width / ASPECT * d); if (A) draw(); }
+new ResizeObserver(sizeMain).observe(main);
+
+// force + jump buttons
+const forceBox = document.getElementById("force");
+for (const s of ["auto", ...SECTIONS]) {
+  const b = document.createElement("button"); b.textContent = s === "auto" ? "Auto" : SECTION_LABEL[s]; b.dataset.s = s;
+  b.setAttribute("aria-pressed", String(s === "auto"));
+  b.onclick = () => { force = s; forceT = 0; for (const x of forceBox.children) x.setAttribute("aria-pressed", String(x.dataset.s === s)); if (!running) { tick(); draw(); } };
+  forceBox.append(b);
+}
+const jumpBox = document.getElementById("jump"), seen = {};
+L.ARR.forEach(([name], i) => {
+  seen[name] = (seen[name] || 0) + 1;
+  const b = document.createElement("button"); b.textContent = seen[name] > 1 ? `${name} ${seen[name]}` : name;
+  b.onclick = () => { setSource("demo"); t = L.ARR_START[i] * L.BAR - 4; if (!running) { for (let k = 0; k < 120; k++) tick(); draw(); } };
+  jumpBox.append(b);
+});
+
+// palette
+const palSound = document.getElementById("palSound"), palArt = document.getElementById("palArt"), covers = document.getElementById("covers");
+function setPal(m) { palMode = m; palSound.setAttribute("aria-pressed", String(m === "sound")); palArt.setAttribute("aria-pressed", String(m === "art")); }
+palSound.onclick = () => setPal("sound");
+palArt.onclick = () => { if (!artPal) useCover(covers.querySelector("button")); setPal("art"); };
+function pixelsOf(src) {
+  const c = document.createElement("canvas"); c.width = c.height = 48;
+  const x = c.getContext("2d"); x.drawImage(src, 0, 0, 48, 48);
+  const d = x.getImageData(0, 0, 48, 48).data, px = [];
+  for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]);
+  return px;
+}
+function useCover(btn, img) {
+  for (const b of covers.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === btn));
+  artPal = L.paletteFromPixels(pixelsOf(img || btn.querySelector("canvas")));
+  setPal("art");
+}
+const SAMPLES = [
+  ["Dusk", x => { const g = x.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, "#ff8a3d"); g.addColorStop(.5, "#c2185b"); g.addColorStop(1, "#2c1660"); x.fillStyle = g; x.fillRect(0, 0, 96, 96); x.fillStyle = "#ffd166"; x.beginPath(); x.arc(48, 58, 18, 0, 7); x.fill(); x.fillStyle = "#1a0d3a"; x.fillRect(0, 70, 96, 26); }],
+  ["Neon", x => { x.fillStyle = "#0b1026"; x.fillRect(0, 0, 96, 96); x.lineWidth = 5; [["#00e5ff", 10], ["#ff2bd6", 38], ["#00e5ff", 66]].forEach(([c, o]) => { x.strokeStyle = c; x.beginPath(); x.moveTo(o - 30, 96); x.lineTo(o + 60, 0); x.stroke(); }); }],
+  ["Canopy", x => { const g = x.createLinearGradient(0, 0, 96, 96); g.addColorStop(0, "#0f3d2e"); g.addColorStop(1, "#1b6b48"); x.fillStyle = g; x.fillRect(0, 0, 96, 96); [[20, 24, "#8bd450"], [60, 30, "#5fb83a"], [40, 64, "#8bd450"], [76, 70, "#f2d74e"]].forEach(([a, b, c]) => { x.fillStyle = c; x.beginPath(); x.arc(a, b, 14, 0, 7); x.fill(); }); }],
+  ["Ice", x => { const g = x.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, "#e8f4ff"); g.addColorStop(1, "#7fb2e5"); x.fillStyle = g; x.fillRect(0, 0, 96, 96); x.fillStyle = "#3d6fb3"; x.beginPath(); x.moveTo(0, 96); x.lineTo(40, 40); x.lineTo(70, 75); x.lineTo(96, 50); x.lineTo(96, 96); x.fill(); }],
+];
+const coverLabel = covers.querySelector("label");
+for (const [name, paint] of SAMPLES) {
+  const b = document.createElement("button"), c = document.createElement("canvas");
+  c.width = c.height = 96; paint(c.getContext("2d")); b.append(c); b.title = `Sample cover: ${name}`; b.setAttribute("aria-label", `Sample cover: ${name}`); b.setAttribute("aria-pressed", "false");
+  b.onclick = () => useCover(b);
+  covers.insertBefore(b, coverLabel);
+}
+document.getElementById("cover").onchange = e => {
+  const file = e.target.files[0]; if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    let b = covers.querySelector("button.user");
+    if (!b) { b = document.createElement("button"); b.className = "user"; b.append(document.createElement("canvas")); covers.insertBefore(b, coverLabel); }
+    const c = b.querySelector("canvas"); c.width = c.height = 96; c.getContext("2d").drawImage(img, 0, 0, 96, 96);
+    b.title = file.name; b.setAttribute("aria-label", `Your cover: ${file.name}`);
+    b.onclick = () => useCover(b);
+    useCover(b);
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(file);
+};
+
+// tuning
+const TUNE_UI = [["tJump", "oJump", "jump", " dB"], ["tDip", "oDip", "dip", " dB"], ["tRise", "oRise", "rise", " dB"], ["tHold", "oHold", "hold", " s"]];
+function syncTune() { for (const [i, o, k, u] of TUNE_UI) { document.getElementById(i).value = tune[k]; document.getElementById(o).textContent = tune[k] + u; } }
+for (const [i, o, k, u] of TUNE_UI) document.getElementById(i).oninput = e => { tune[k] = +e.target.value; document.getElementById(o).textContent = tune[k] + u; };
+document.getElementById("tReset").onclick = () => { Object.assign(tune, L.DEFAULT_TUNE); syncTune(); };
+syncTune();
+
+// playback
+const playBtn = document.getElementById("play");
+playBtn.onclick = () => {
+  running = !running; playBtn.textContent = running ? "Pause" : "Play";
+  if (audio && source === "file") running ? audio.el.play() : audio.el.pause();
+};
+const srcDemo = document.getElementById("srcDemo"), srcFile = document.getElementById("srcFile"), fname = document.getElementById("fname");
+function setSource(s) {
+  if (s !== source) { director = L.makeDirector(tune); hist.length = 0; }
+  source = s; srcDemo.setAttribute("aria-pressed", String(s === "demo")); srcFile.setAttribute("aria-pressed", String(s === "file"));
+  if (audio) { if (s === "file" && running) audio.el.play(); else audio.el.pause(); }
+  if (s === "file" && !audio) fname.textContent = "choose a file →";
+}
+srcDemo.onclick = () => setSource("demo");
+srcFile.onclick = () => setSource("file");
+document.getElementById("file").onchange = e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    if (!audio) {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const el = new Audio(); el.loop = true;
+      const src = ctx.createMediaElementSource(el), split = ctx.createChannelSplitter(2);
+      const mk = () => { const a = ctx.createAnalyser(); a.fftSize = 2048; a.smoothingTimeConstant = 0; a.minDecibels = -120; return a; };
+      const an = mk(), aL = mk(), aR = mk();
+      src.connect(an); an.connect(ctx.destination); src.connect(split); split.connect(aL, 0); split.connect(aR, 1);
+      audio = { ctx, el, an, aL, aR, freq: new Float32Array(an.frequencyBinCount), time: new Float32Array(an.fftSize) };
+    }
+    audio.ctx.resume();
+    if (audio.el.src) URL.revokeObjectURL(audio.el.src);
+    audio.el.src = URL.createObjectURL(file);
+    fname.textContent = file.name;
+    running = true; playBtn.textContent = "Pause";
+    source = "none"; setSource("file");
+  } catch (err) { fname.textContent = "this browser can't play that file"; }
+};
+document.getElementById("scheme").onchange = e => { L.cfg.scheme = e.target.value; };
+document.getElementById("c1").oninput = e => { L.cfg.c1 = hex(e.target.value); };
+document.getElementById("c2").oninput = e => { L.cfg.c2 = hex(e.target.value); };
+labelsEl.onchange = draw;
+
+// hover: LED number
+const tip = document.getElementById("tip"), deck = document.getElementById("deck");
+main.addEventListener("mousemove", e => {
+  const V = L.VIEW, r = main.getBoundingClientRect(), x = V.x0 + (e.clientX - r.left) / r.width * V.w, y = V.y0 + (e.clientY - r.top) / r.height * V.h;
+  const l = leds.find(l => l.rects.some(q => x >= q[0] - .05 && x <= q[0] + q[2] + .05 && y >= q[1] - .08 && y <= q[1] + q[3] + .08));
+  if (!l) { tip.hidden = true; return; }
+  tip.textContent = `LED ${l.idx} · ${L.NAMES[l.idx] || `row ${l.row + 1} of 7`}${l.onStripe ? " · on the stripe" : ""}`;
+  const dr = deck.getBoundingClientRect();
+  tip.style.left = Math.min(dr.width - 220, e.clientX - dr.left + 12) + "px"; tip.style.top = (e.clientY - dr.top + 14) + "px"; tip.hidden = false;
+});
+main.addEventListener("mouseleave", () => tip.hidden = true);
+
+document.getElementById("undrawn").textContent = L.UNDRAWN.join(", ");
+
+// start in the first drop, with a minute of history behind it, so the first still frame shows the show at work
+t = L.ARR_START[4] * L.BAR + 3 - 1500 * TICK;
+for (let i = 0; i < 1500; i++) tick();
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) { running = false; playBtn.textContent = "Play"; }
+draw(); requestAnimationFrame(loop);
+})();
+</script>

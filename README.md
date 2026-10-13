@@ -45,6 +45,12 @@ Design notes: `docs/superpowers/specs/`. Open follow-ups: `docs/superpowers/back
   - Spectrum (bass to treble, left to right) or Pulse (everything follows loudness).
   - Gradient, rainbow or single colour, with a sensitivity setting.
   - The logo, the front light bar and the bar under the display pulse with loudness.
+  - **Scar Show** follows the song's structure. It tells calm parts, grooves, lifts, builds,
+    drops and breakdowns apart, and plays a scene for each on the deck's stripe, the space
+    bar, the front light bar and the lid, in colours taken from the sound. Four settings tune
+    how it hears the song (`armoury music set --drop-jump --breakdown-dip --build-rise --hold`,
+    or the Lighting page). `docs/music-lab/` is a browser version of the same show, with a
+    demo song, a section timeline and the same settings, for tuning.
   - Pick *Music* in the effect list, or reach it with Fn+F4.
 - **Battery**: charge, health, cycles, voltage, draw and time left. Charge limit, plus
   a one-shot "charge to 100%".
