@@ -236,8 +236,10 @@ function makeDirector(tune = DEFAULT_TUNE) {
     // the song's usual bass level: learnt quickly over the first 8 s, then slowly (a breakdown is absorbed only after ~40 s)
     warm += TICK;
     if (eS > -60) relL += (rel - relL) * al(warm < 8 ? 1.5 : d.bassPres > -5 ? 12 : 40);
-    lastBass = d.bassPres > -4 ? 0 : lastBass + TICK;
-    if (d.bassPres > -5) { e20n += TICK; e20 = e20 === null ? eS : e20 + (eS - e20) * al(Math.min(20, 1 + e20n)); } // the song's usual level with the bass in
+    // only learnt from sound: in silence the bass looks "present" and the usual level would sink
+    const sound = eS > -60;
+    lastBass = sound && d.bassPres > -4 ? 0 : lastBass + TICK;
+    if (sound && d.bassPres > -5) { e20n += TICK; e20 = e20 === null ? eS : e20 + (eS - e20) * al(Math.min(20, 1 + e20n)); } // the song's usual level with the bass in
     hist.push([eS, tS]); if (hist.length > 241) hist.shift();
     const n4 = Math.min(hist.length, 121), h0 = hist[hist.length - n4], h2 = hist[hist.length - 1 - Math.floor(n4 / 2)], h8 = hist[0];
     // a build keeps rising: the average rise per 2 s over the last 4 s, counted only when both 2 s halves

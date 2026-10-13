@@ -146,9 +146,12 @@ impl Director {
             let tau = if self.warm < 8.0 { 1.5 } else if bass_presence > -5.0 { 12.0 } else { 40.0 };
             self.rel_usual += (rel - self.rel_usual) * al(tau);
         }
-        self.since_bass = if bass_presence > -4.0 { 0.0 } else { self.since_bass + TICK };
+        // only learnt from sound: in silence bands and level sit at the floor, so the bass looks
+        // "present" and the usual level would sink, making the music look louder when it returns
+        let sound = self.e_s > -60.0;
+        self.since_bass = if sound && bass_presence > -4.0 { 0.0 } else { self.since_bass + TICK };
         // the song's usual level with the bass in
-        if bass_presence > -5.0 {
+        if sound && bass_presence > -5.0 {
             self.e20_secs += TICK;
             let tau = (1.0 + self.e20_secs).min(20.0);
             self.e20 = Some(self.e20.map_or(self.e_s, |v| v + (self.e_s - v) * al(tau)));
@@ -327,7 +330,22 @@ mod tests {
             last = Some(s.section);
             t += TICK;
         }
-        assert!(matches!(last, Some(Section::Groove) | Some(Section::Lift)), "{last:?}");
+        assert_eq!(last, Some(Section::Groove), "steady music is a groove again after the pause");
+    }
+
+    #[test]
+    fn a_pause_does_not_turn_the_song_into_a_lift() {
+        // as analyze.rs reports silence: −180 dB everywhere. Steady music before and after the
+        // pause is a groove; the pause must not make it look louder than usual when it returns.
+        for pause in [5.0, 20.0, 60.0] {
+            let (mut song, mut d, mut t) = (Song::new(), Director::new(Tune::default()), 0.0);
+            while t < 60.0 + pause + 60.0 {
+                let a = if (60.0..60.0 + pause).contains(&t) { song.analyse([-180.0; BANDS], -180.0, 5) } else { steady(&mut song, t, -8.0) };
+                let s = d.step(&a);
+                if t > 60.0 + pause + 5.0 { assert_ne!(s.section, Section::Lift, "{pause} s pause, at {t:.1} s"); }
+                t += TICK;
+            }
+        }
     }
 
     #[test]

@@ -128,6 +128,8 @@ impl Show {
         if let (Some(from), true) = (&self.from, mix < 1.0) {
             for i in 0..LEDS { f.0[i] = lerp(from.0[i], f.0[i], mix); }
         }
+        // silence is dark, as for Spectrum and Pulse (the unchanged frame then stops being sent)
+        if a.silent { f = Frame::default(); }
         f.0[175] = BLACK;
         for u in UNDRAWN { f.0[u as usize] = BLACK; }
         self.out = f;
@@ -320,6 +322,18 @@ mod tests {
         });
         assert_eq!(skips, 0);
     }
+    #[test]
+    fn silence_is_dark() {
+        // like Spectrum and Pulse: once analyze.rs reports silence, the keyboard goes dark (and,
+        // the frame no longer changing, the worker stops sending)
+        let (mut song, mut show) = (Song::new(), Show::new(Tune::default(), 1));
+        for k in 0..900 { show.step(&song.frame(k as f32 * TICK, 5)); }
+        for _ in 0..60 { show.step(&song.analyse([-180.0; BANDS], -180.0, 5)); }
+        assert!(show.frame(Lit::default()).0.iter().all(|c| *c == [0, 0, 0]));
+        for k in 0..60 { show.step(&song.frame(30.0 + k as f32 * TICK, 5)); }
+        assert!(show.frame(Lit::default()).0.iter().any(|c| *c != [0, 0, 0]), "lights again when the music returns");
+    }
+
     #[test]
     fn keystone_and_undrawn_leds_stay_black() {
         watch(5, |f, _| {
