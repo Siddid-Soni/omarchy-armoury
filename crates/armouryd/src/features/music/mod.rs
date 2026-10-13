@@ -3,4 +3,7 @@ pub mod perkey;
 pub mod geometry;
 pub mod analyze;
 pub mod render;
+pub mod director;
+#[cfg(test)]
+mod demo;
 pub mod worker;
