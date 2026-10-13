@@ -25,6 +25,11 @@ pub struct Analysis {
     pub bands: [f32; BANDS],
     pub loudness: f32,
     pub silent: bool,
+    /// Per-band level in dB (with the treble tilt), before automatic gain: Scar Show reads the
+    /// song's shape from these. In silence, every band is `rms_db`.
+    pub band_db: [f32; BANDS],
+    /// The chunk's RMS level, dBFS.
+    pub rms_db: f32,
 }
 
 pub struct Analyzer {
@@ -80,7 +85,7 @@ impl Analyzer {
         if self.quiet_frames >= SILENT_AFTER {
             self.levels = [0.0; BANDS];
             self.loudness = 0.0;
-            return Analysis { bands: self.levels, loudness: 0.0, silent: true };
+            return Analysis { bands: self.levels, loudness: 0.0, silent: true, band_db: [rms_db; BANDS], rms_db };
         }
 
         let mut buf: Vec<Complex<f32>> = self.history.iter().zip(&self.window).map(|(s, w)| Complex::new(s * w, 0.0)).collect();
@@ -98,7 +103,9 @@ impl Analyzer {
         }
         self.loud_agc_db = rms_db.max(self.loud_agc_db - AGC_DECAY_DB).max(AGC_FLOOR_DB);
         self.loudness = level(rms_db, self.loud_agc_db, range).max(self.loudness - FALL);
-        Analysis { bands: self.levels, loudness: self.loudness, silent: false }
+        let mut raw = [0.0; BANDS];
+        raw.copy_from_slice(&band_db);
+        Analysis { bands: self.levels, loudness: self.loudness, silent: false, band_db: raw, rms_db }
     }
 }
 
@@ -152,6 +159,21 @@ mod tests {
         let s = a.feed(&zeros, 5);
         assert!(s.silent && s.loudness == 0.0 && s.bands.iter().all(|b| *b == 0.0));
         assert!(!a.feed(&sine(1000.0, 0.5, 0), 5).silent, "sound ends silence at once");
+    }
+
+    #[test]
+    fn raw_levels_are_reported_before_gain() {
+        let loud = run(&mut Analyzer::new(), 1000.0, 0.5, 10);
+        let quiet = run(&mut Analyzer::new(), 1000.0, 0.005, 10);
+        // automatic gain fills both; the raw levels keep the 40 dB between them
+        assert!((loud.rms_db - quiet.rms_db - 40.0).abs() < 1.0, "{} vs {}", loud.rms_db, quiet.rms_db);
+        let k = loudest(&loud);
+        assert!((loud.band_db[k] - quiet.band_db[k] - 40.0).abs() < 1.0);
+        assert!(loud.band_db[k] > loud.band_db[BANDS - 1] + 20.0, "the tone's band stands out: {:?}", loud.band_db);
+        let mut a = Analyzer::new();
+        for _ in 0..SILENT_AFTER { a.feed(&vec![0.0; CHUNK], 5); }
+        let s = a.feed(&vec![0.0; CHUNK], 5);
+        assert!(s.silent && s.rms_db < -100.0 && s.band_db.iter().all(|v| *v == s.rms_db));
     }
 
     #[test]

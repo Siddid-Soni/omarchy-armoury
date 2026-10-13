@@ -93,7 +93,7 @@ mod tests {
     use super::super::perkey::layout_for;
 
     fn g533() -> Layout { layout_for("G533ZW").unwrap() }
-    fn analysis(bands: [f32; BANDS], loudness: f32) -> Analysis { Analysis { bands, loudness, silent: false } }
+    fn analysis(bands: [f32; BANDS], loudness: f32) -> Analysis { Analysis { bands, loudness, silent: false, band_db: [-20.0; BANDS], rms_db: -20.0 } }
     fn cfg(style: MusicStyle, scheme: MusicScheme) -> MusicConfig {
         MusicConfig { style, scheme, colour1: [0, 0, 255], colour2: [255, 0, 0], ..MusicConfig::default() }
     }
