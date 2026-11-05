@@ -111,7 +111,10 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     readonly property bool showTemp: String(root.setting("showTemperature", true)) === "true" && root.cpuTemp >= 0 && !vertical
-    text: !root.online ? "󰢮" : (showTemp ? root.modeInfo.icon + " " + root.cpuTemp + "°" : root.modeInfo.icon)
+    // The icon alone goes in text: BarIconButton fits text's ink to the icon size,
+    // so a temperature there would shrink it. The temperature is the label.
+    text: !root.online ? "󰢮" : root.modeInfo.icon
+    labelText: root.online && showTemp ? root.cpuTemp + "°" : ""
     slotSize: Style.bar.iconSlot * (showTemp ? 2 : 1)
     tooltipText: root.online ? "Armoury: " + root.modeInfo.label + " mode" : "Armoury: armouryd not running"
     onPressed: function(b) { root.toggle() }
