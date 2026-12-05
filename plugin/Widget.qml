@@ -115,7 +115,9 @@ Panel {
     // so a temperature there would shrink it. The temperature is the label.
     text: !root.online ? "󰢮" : root.modeInfo.icon
     labelText: root.online && showTemp ? root.cpuTemp + "°" : ""
-    slotSize: Style.bar.iconSlot * (showTemp ? 2 : 1)
+    // Omarchy 4.6+ widens the slot by the label itself (labelExtent); older
+    // shells did not, so only double the slot there.
+    slotSize: Style.bar.iconSlot * (showTemp && button.labelExtent === undefined ? 2 : 1)
     tooltipText: root.online ? "Armoury: " + root.modeInfo.label + " mode" : "Armoury: armouryd not running"
     onPressed: function(b) { root.toggle() }
   }
