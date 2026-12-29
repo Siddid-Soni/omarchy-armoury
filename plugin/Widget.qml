@@ -79,6 +79,17 @@ Panel {
     Quickshell.execDetached(["omarchy-shell", "shell", "summon", "io.github.siddid-soni.armoury", "{}"])
   }
 
+  function effectiveGpuMode(g) {
+    if (!g) return ""
+    if (g.mode) return g.mode
+    if (g.mux === 0) return "AsusMuxDgpu"
+    if (g.dgpu_disable === 1) return "Integrated"
+    if (g.dgpu_disable === 0) return "Hybrid"
+    return ""
+  }
+
+  function gpuLabel(m) { return m === "AsusMuxDgpu" ? "Ultimate" : (m || "—") }
+
   function setMode(id) { if (root.active) client.run({ cmd: "set_profile", profile: id }) }
 
   function gpuClick(id) {
@@ -277,7 +288,7 @@ Panel {
 
         // ---------- GPU ----------
         Column {
-          visible: root.online && root.snap.gpu && root.snap.gpu.mode
+          visible: root.online && root.effectiveGpuMode(root.snap.gpu) !== ""
           width: parent.width
           spacing: Style.space(8)
           PanelSectionHeader {
@@ -287,6 +298,7 @@ Panel {
           }
           Row {
             id: gpuRow
+            visible: !!(root.snap && root.snap.gpu && (root.snap.gpu.supported || []).length > 0)
             width: parent.width
             spacing: Style.space(6)
             Repeater {
@@ -306,6 +318,11 @@ Panel {
                 onClicked: root.gpuClick(modelData.id)
               }
             }
+          }
+          InfoPair {
+            visible: !(root.snap && root.snap.gpu && (root.snap.gpu.supported || []).length > 0)
+            label: "Mode"
+            value: root.gpuLabel(root.effectiveGpuMode(root.snap ? root.snap.gpu : null)) + " (supergfxd offline)"
           }
           Text {
             visible: root.gpuMessage !== ""
@@ -345,7 +362,7 @@ Panel {
             }
             Toggle {
               icon: "󰎠"; label: "NumberPad"
-              visible: grid.sys.numpad !== undefined
+              visible: grid.sys.numpad !== undefined && !(root.active && grid.sys.numpad === "unavailable")
               on: grid.sys.numpad === "on"
               usable: root.active && grid.sys.numpad !== "unavailable"
               onClicked: client.run({ cmd: "set_numpad", on: !on })
@@ -370,6 +387,7 @@ Panel {
             Toggle {
               icon: "󰝚"; label: "Music"
               readonly property string st: root.snap && root.snap.lighting && root.snap.lighting.music ? root.snap.lighting.music : "unavailable"
+              visible: !(root.active && st === "unavailable")
               on: st === "on"
               usable: root.active && st !== "unavailable"
               onClicked: client.run({ cmd: "set_music", on: !on })

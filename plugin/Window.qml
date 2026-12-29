@@ -39,6 +39,14 @@ Item {
   }
 
   function modeLabel(p) { return p === "quiet" ? "Silent" : p === "balanced" ? "Balanced" : p === "performance" ? "Turbo" : p === "manual" ? "Manual" : "—" }
+  function effectiveGpuMode(g) {
+    if (!g) return ""
+    if (g.mode) return g.mode
+    if (g.mux === 0) return "AsusMuxDgpu"
+    if (g.dgpu_disable === 1) return "Integrated"
+    if (g.dgpu_disable === 0) return "Hybrid"
+    return ""
+  }
   function gpuLabel(m) { return m === "AsusMuxDgpu" ? "Ultimate" : (m || "—") }
   function effectLabel(m) { return String(m).split("_").map(function(w) { return w.charAt(0).toUpperCase() + w.slice(1) }).join(" ") }
   function ksSummary(a) {
@@ -170,7 +178,7 @@ Item {
               }
               Text {
                 text: (!armoury.online ? "armouryd not running"
-                  : root.modeLabel(root.snap.perf.mode || root.snap.perf.profile) + " · GPU " + root.gpuLabel(root.snap.gpu.mode)
+                  : root.modeLabel(root.snap.perf.mode || root.snap.perf.profile) + " · GPU " + root.gpuLabel(root.effectiveGpuMode(root.snap.gpu))
                     + (root.snap.gpu.pending ? " → " + root.gpuLabel(root.snap.gpu.pending) + " after reboot" : "")
                     + (root.snap.keystone ? " · Keystone" : "")
                     + (armoury.active ? "" : " · read-only")).toUpperCase()
@@ -364,6 +372,7 @@ Item {
                 }
               }
               Tile {
+                visible: !!(root.snap && root.snap.keystone !== null && root.snap.keystone !== undefined)
                 pageId: "keystone"; icon: "󰌆"; title: "Keystone"
                 readonly property var k: root.cfg.keystone || null
                 lines: root.snap ? [
