@@ -40,7 +40,7 @@ Flickable {
   contentHeight: col.implicitHeight
   clip: true
   interactive: false   // drags belong to sliders; WheelScroll scrolls
-  WheelScroll { flick: root }
+  PageWheelScroll { flick: root }
 
   function hex(c) { return c ? c.map(function(v) { return ("0" + v.toString(16)).slice(-2) }).join("") : "000000" }
   function rgb(h) { return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)] }

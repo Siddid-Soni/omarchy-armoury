@@ -16,7 +16,7 @@ Flickable {
   contentHeight: col.implicitHeight
   clip: true
   interactive: false   // drags belong to sliders; WheelScroll scrolls
-  WheelScroll { flick: root }
+  PageWheelScroll { flick: root }
 
   function fmt(v, digits, unit) { return v === undefined || v === null ? "—" : Number(v).toFixed(digits) + (unit ? " " + unit : "") }
 
