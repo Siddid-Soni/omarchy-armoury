@@ -3,10 +3,16 @@ pub const AURA_CFG_DIR: &str = "/etc/asusd";
 pub const STATE_DIR: &str = "/var/lib/omarchy-armoury";
 pub const BOARD_NAME: &str = "/sys/class/dmi/id/board_name";
 pub const NO_TURBO: &str = "/sys/devices/system/cpu/intel_pstate/no_turbo";
+pub const CPU_BOOST: &str = "/sys/devices/system/cpu/cpufreq/boost";
 
 /// `set-limits KEY=VALUE…` → (sysfs node, value) pairs, in argument order.
 /// Hard caps = g-helper-linux's widest non-special-edition ranges (HX Intel: 175 W).
 pub fn parse_limits(args: &[String]) -> Result<Vec<(&'static str, String)>, String> {
+    parse_limits_with(args, |p| p == NO_TURBO)
+}
+
+/// Like `parse_limits`, choosing the CPU boost sysfs node using `exists`.
+pub fn parse_limits_with(args: &[String], exists: impl Fn(&str) -> bool) -> Result<Vec<(&'static str, String)>, String> {
     if args.is_empty() { return Err("set-limits: nothing to set".into()); }
     args.iter().map(|a| {
         let (k, v) = a.split_once('=').ok_or_else(|| format!("expected KEY=VALUE, got {a:?}"))?;
@@ -19,7 +25,15 @@ pub fn parse_limits(args: &[String]) -> Result<Vec<(&'static str, String)>, Stri
             "pl2" => ("/sys/devices/platform/asus-nb-wmi/ppt_pl2_sppt", int(5, 175)?),
             "nv_boost" => ("/sys/devices/platform/asus-nb-wmi/nv_dynamic_boost", int(5, 25)?),
             "nv_temp" => ("/sys/devices/platform/asus-nb-wmi/nv_temp_target", int(75, 87)?),
-            "cpu_boost" => (NO_TURBO, no_turbo_value(v)?.to_string()),
+            "cpu_boost" => {
+                if exists(NO_TURBO) {
+                    (NO_TURBO, no_turbo_value(v)?.to_string())
+                } else if exists(CPU_BOOST) {
+                    (CPU_BOOST, cpu_boost_value(v)?.to_string())
+                } else {
+                    return Err("no CPU boost sysfs node found (checked intel_pstate/no_turbo and cpufreq/boost)".into());
+                }
+            }
             other => return Err(format!("unknown limit {other:?}")),
         })
     }).collect()
@@ -103,6 +117,15 @@ pub fn no_turbo_value(state: &str) -> Result<&'static str, String> {
     match state {
         "on" => Ok("0"),
         "off" => Ok("1"),
+        other => Err(format!("cpu-boost takes on|off, got {other:?}")),
+    }
+}
+
+/// `on|off` → value for cpufreq/boost (AMD / generic cpufreq).
+pub fn cpu_boost_value(state: &str) -> Result<&'static str, String> {
+    match state {
+        "on" => Ok("1"),
+        "off" => Ok("0"),
         other => Err(format!("cpu-boost takes on|off, got {other:?}")),
     }
 }
@@ -412,6 +435,21 @@ mod host_tests {
         assert!(bad("cpu_boost=maybe").contains("on|off"));
         assert!(bad("pl1").contains("KEY=VALUE"));
         assert!(parse_limits(&[]).unwrap_err().contains("nothing"));
+    }
+
+    #[test]
+    fn set_limits_selects_intel_or_amd_cpu_boost() {
+        let on = vec!["cpu_boost=on".to_string()];
+        let off = vec!["cpu_boost=off".to_string()];
+
+        assert_eq!(parse_limits_with(&on, |p| p == NO_TURBO).unwrap(), vec![(NO_TURBO, "0".to_string())]);
+        assert_eq!(parse_limits_with(&off, |p| p == NO_TURBO).unwrap(), vec![(NO_TURBO, "1".to_string())]);
+
+        assert_eq!(parse_limits_with(&on, |p| p == CPU_BOOST).unwrap(), vec![(CPU_BOOST, "1".to_string())]);
+        assert_eq!(parse_limits_with(&off, |p| p == CPU_BOOST).unwrap(), vec![(CPU_BOOST, "0".to_string())]);
+
+        let err = parse_limits_with(&on, |_| false).unwrap_err();
+        assert!(err.contains("no CPU boost sysfs node"), "{err}");
     }
 
     #[test]

@@ -18,12 +18,28 @@ pub const SUPERGFXD_CONF: &str = "etc/supergfxd.conf";
 pub const BOOT_ID: &str = "proc/sys/kernel/random/boot_id";
 pub const PROFILE_CHOICES: &str = "sys/firmware/acpi/platform_profile_choices";
 pub const NO_TURBO: &str = "sys/devices/system/cpu/intel_pstate/no_turbo";
+pub const CPU_BOOST: &str = "sys/devices/system/cpu/cpufreq/boost";
 
 /// Path of the hwmon directory whose `name` is `name` (hwmon numbering is not stable).
 pub fn find_hwmon(sys: &dyn Sysfs, name: &str) -> Option<String> {
     sys.list(HWMON_DIR).into_iter()
         .map(|h| format!("{HWMON_DIR}/{h}"))
         .find(|p| sys.read(&format!("{p}/name")).as_deref() == Some(name))
+}
+
+/// CPU package temperature hwmon: Intel (`coretemp`), AMD (`k10temp`, `zenpower`).
+pub fn find_cpu_temp_hwmon(sys: &dyn Sysfs) -> Option<String> {
+    find_hwmon(sys, "coretemp")
+        .or_else(|| find_hwmon(sys, "k10temp"))
+        .or_else(|| find_hwmon(sys, "zenpower"))
+}
+
+/// CPU boost state: Intel `no_turbo` (0 = on, 1 = off) or AMD/cpufreq `boost` (1 = on, 0 = off).
+pub fn read_cpu_boost(sys: &dyn Sysfs) -> Option<bool> {
+    if let Some(v) = sys.read(NO_TURBO) {
+        return Some(v == "0");
+    }
+    sys.read(CPU_BOOST).map(|v| v == "1")
 }
 
 pub struct RealSysfs {
@@ -67,5 +83,46 @@ mod tests {
         assert_eq!(s.read("missing"), None);
         assert_eq!(s.list(POWER_SUPPLY_DIR), vec!["ADP0", "BAT0"]);
         assert!(s.list("missing").is_empty());
+    }
+
+    #[test]
+    fn finds_intel_and_amd_cpu_temp_hwmon() {
+        let dir = tempfile::tempdir().unwrap();
+        let hw = dir.path().join(HWMON_DIR);
+        let s = RealSysfs::new(dir.path());
+        assert_eq!(find_cpu_temp_hwmon(&s), None);
+
+        std::fs::create_dir_all(hw.join("hwmon3")).unwrap();
+        std::fs::write(hw.join("hwmon3/name"), "zenpower\n").unwrap();
+        assert_eq!(find_cpu_temp_hwmon(&s).as_deref(), Some("sys/class/hwmon/hwmon3"));
+
+        std::fs::create_dir_all(hw.join("hwmon2")).unwrap();
+        std::fs::write(hw.join("hwmon2/name"), "k10temp\n").unwrap();
+        assert_eq!(find_cpu_temp_hwmon(&s).as_deref(), Some("sys/class/hwmon/hwmon2"));
+
+        std::fs::create_dir_all(hw.join("hwmon1")).unwrap();
+        std::fs::write(hw.join("hwmon1/name"), "coretemp\n").unwrap();
+        assert_eq!(find_cpu_temp_hwmon(&s).as_deref(), Some("sys/class/hwmon/hwmon1"));
+    }
+
+    #[test]
+    fn reads_intel_and_amd_cpu_boost() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = RealSysfs::new(dir.path());
+        assert_eq!(read_cpu_boost(&s), None);
+
+        let amd = dir.path().join(CPU_BOOST);
+        std::fs::create_dir_all(amd.parent().unwrap()).unwrap();
+        std::fs::write(&amd, "1\n").unwrap();
+        assert_eq!(read_cpu_boost(&s), Some(true));
+        std::fs::write(&amd, "0\n").unwrap();
+        assert_eq!(read_cpu_boost(&s), Some(false));
+
+        let intel = dir.path().join(NO_TURBO);
+        std::fs::create_dir_all(intel.parent().unwrap()).unwrap();
+        std::fs::write(&intel, "0\n").unwrap();
+        assert_eq!(read_cpu_boost(&s), Some(true));
+        std::fs::write(&intel, "1\n").unwrap();
+        assert_eq!(read_cpu_boost(&s), Some(false));
     }
 }
