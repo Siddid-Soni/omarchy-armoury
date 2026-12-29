@@ -128,18 +128,18 @@ pub fn on_ac(sys: &dyn Sysfs) -> Option<bool> {
 
 pub fn perf_state(sys: &dyn Sysfs) -> PerfState {
     let num = |p: String| sys.read(&p).and_then(|v| v.parse::<i64>().ok());
-    let coretemp = sysfs::find_hwmon(sys, "coretemp");
+    let cpu_temp_hwmon = sysfs::find_cpu_temp_hwmon(sys);
     let asus = sysfs::find_hwmon(sys, "asus");
     let battery = sys.list(sysfs::POWER_SUPPLY_DIR).into_iter()
         .find(|n| sys.read(&format!("{}/{n}/type", sysfs::POWER_SUPPLY_DIR)).as_deref() == Some("Battery"));
     PerfState {
         profile: sys.read(sysfs::PLATFORM_PROFILE).as_deref().and_then(Profile::from_sysfs),
         choices: sys.read(sysfs::PROFILE_CHOICES).unwrap_or_default().split_whitespace().filter_map(Profile::from_sysfs).collect(),
-        cpu_temp_c: coretemp.and_then(|h| num(format!("{h}/temp1_input"))).map(|m| m as f32 / 1000.0),
+        cpu_temp_c: cpu_temp_hwmon.and_then(|h| num(format!("{h}/temp1_input"))).map(|m| m as f32 / 1000.0),
         cpu_fan_rpm: asus.as_ref().and_then(|h| num(format!("{h}/fan1_input"))).map(|v| v as u32),
         gpu_fan_rpm: asus.as_ref().and_then(|h| num(format!("{h}/fan2_input"))).map(|v| v as u32),
         power_draw_w: battery.and_then(|b| num(format!("{}/{b}/power_now", sysfs::POWER_SUPPLY_DIR))).map(|uw| uw as f32 / 1_000_000.0),
-        cpu_boost: sys.read(sysfs::NO_TURBO).map(|v| v == "0"),
+        cpu_boost: sysfs::read_cpu_boost(sys),
         undervolt: None,
         mode: None, // filled in by the daemon (it knows whether Manual is on)
         manual_profile: None,
@@ -237,6 +237,22 @@ mod tests {
         assert_eq!((s.perf.cpu_fan_rpm, s.perf.gpu_fan_rpm), (Some(3300), Some(5200)));
         assert_eq!(s.perf.power_draw_w, Some(18.25));
         assert_eq!(s.perf.cpu_boost, Some(true));
+    }
+
+    #[tokio::test]
+    async fn amd_perf_readings() {
+        let sys = FakeSysfs::with(&[
+            ("sys/class/hwmon/hwmon7/name", "k10temp"),
+            ("sys/class/hwmon/hwmon7/temp1_input", "64500"),
+            ("sys/devices/system/cpu/cpufreq/boost", "1"),
+        ]);
+        let s = collect(&sys, &FakeGfx::default(), &FakeServices::default(), &FakeNvidia::default(), ControlMode::Observe, false).await;
+        assert_eq!(s.perf.cpu_temp_c, Some(64.5));
+        assert_eq!(s.perf.cpu_boost, Some(true));
+
+        sys.files.lock().unwrap().insert("sys/devices/system/cpu/cpufreq/boost".into(), "0".into());
+        let s = collect(&sys, &FakeGfx::default(), &FakeServices::default(), &FakeNvidia::default(), ControlMode::Observe, false).await;
+        assert_eq!(s.perf.cpu_boost, Some(false));
     }
 
     #[tokio::test]

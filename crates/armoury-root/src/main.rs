@@ -163,7 +163,7 @@ fn nv_clocks(args: &[String]) -> anyhow::Result<()> {
 }
 
 fn set_limits(args: &[String]) -> anyhow::Result<()> {
-    let pairs = parse_limits(args).map_err(anyhow::Error::msg)?;
+    let pairs = parse_limits_with(args, |p| Path::new(p).exists()).map_err(anyhow::Error::msg)?;
     require_active()?;
     let errors = write_all(&pairs, |node, value| std::fs::write(node, value).map_err(|e| e.to_string()));
     if !errors.is_empty() { bail!("{}", errors.join("; ")); }
