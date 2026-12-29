@@ -29,7 +29,7 @@ Flickable {
   contentHeight: col.implicitHeight
   clip: true
   interactive: false   // drags belong to sliders and graphs; WheelScroll scrolls
-  WheelScroll { flick: root }
+  PageWheelScroll { flick: root }
 
   function copy(o) { return JSON.parse(JSON.stringify(o)) }
   function find(name) {

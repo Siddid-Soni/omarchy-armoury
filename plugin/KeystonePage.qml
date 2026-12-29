@@ -17,7 +17,7 @@ Flickable {
   contentHeight: col.implicitHeight
   clip: true
   interactive: false   // drags belong to controls; WheelScroll scrolls
-  WheelScroll { flick: root }
+  PageWheelScroll { flick: root }
 
   function reload() { client.call({ cmd: "config" }, function(r) { if (r.ok) root.cfg = r.data }) }
   Component.onCompleted: reload()
