@@ -533,6 +533,20 @@ pub struct GpuState {
     pub armoury_pending: Option<GpuMode>,
 }
 
+impl GpuState {
+    /// Best-effort read-only GPU mode: supergfxd's mode when available, otherwise deduced from
+    /// `gpu_mux_mode` (0 = Ultimate) and `dgpu_disable` (1 = Integrated, 0 = Hybrid).
+    pub fn effective_mode(&self) -> Option<GpuMode> {
+        if let Some(m) = self.mode { return Some(m); }
+        match (self.mux, self.dgpu_disable) {
+            (Some(0), _) => Some(GpuMode::AsusMuxDgpu),
+            (Some(1), Some(1)) | (None, Some(1)) => Some(GpuMode::Integrated),
+            (Some(1), Some(0)) | (None, Some(0)) => Some(GpuMode::Hybrid),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BatteryState {
     pub capacity: Option<u8>,
@@ -755,6 +769,21 @@ mod tests {
         assert_eq!(v["first"]["kind"], "omarchy_toggle");
         let r: Request = serde_json::from_str(r#"{"cmd":"set_gpu_mode","mode":"AsusMuxDgpu"}"#).unwrap();
         assert_eq!(r, Request::SetGpuMode { mode: GpuMode::AsusMuxDgpu });
+    }
+
+    #[test]
+    fn gpu_state_effective_mode_fallback() {
+        let mut g = GpuState::default();
+        assert_eq!(g.effective_mode(), None);
+        g.mux = Some(1);
+        g.dgpu_disable = Some(0);
+        assert_eq!(g.effective_mode(), Some(GpuMode::Hybrid));
+        g.dgpu_disable = Some(1);
+        assert_eq!(g.effective_mode(), Some(GpuMode::Integrated));
+        g.mux = Some(0);
+        assert_eq!(g.effective_mode(), Some(GpuMode::AsusMuxDgpu));
+        g.mode = Some(GpuMode::Hybrid);
+        assert_eq!(g.effective_mode(), Some(GpuMode::Hybrid));
     }
 
     #[test]

@@ -412,7 +412,11 @@ fn call(req: &Request) -> anyhow::Result<serde_json::Value> {
 fn summary(s: &Snapshot) -> String {
     let opt = |v: Option<String>| v.unwrap_or_else(|| "-".into());
     let control = match s.control { ControlMode::Observe => "observe", ControlMode::Active => "active" };
-    let gpu = opt(s.gpu.mode.map(|m| format!("{m:?}")));
+    let gpu = match (s.gpu.mode, s.gpu.effective_mode()) {
+        (Some(m), _) => format!("{m:?}"),
+        (None, Some(m)) => format!("{m:?} (sysfs)"),
+        (None, None) => "-".into(),
+    };
     let pending = s.gpu.pending.map(|m| format!(" → {m:?} after reboot")).unwrap_or_default();
     let keystone = match s.keystone { Some(true) => "inserted", Some(false) => "removed", None => "-" };
     let battery = match (s.battery.capacity, s.battery.charge_limit) {
@@ -698,6 +702,14 @@ mod tests {
         assert!(out.contains("GPU        Hybrid"));
         assert!(out.contains("Keystone   inserted"));
         assert!(out.contains("Battery    80% (limit 80%)"));
+    }
+
+    #[test]
+    fn summary_deduces_gpu_mode_from_sysfs() {
+        let mut s = Snapshot::default();
+        s.gpu.mux = Some(1);
+        s.gpu.dgpu_disable = Some(0);
+        assert!(summary(&s).contains("GPU        Hybrid (sysfs)"));
     }
 
     #[test]
