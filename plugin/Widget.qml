@@ -38,8 +38,19 @@ Panel {
     command: ["sh", "-c", "test -x \"$HOME/.local/bin/armouryd\""]
     onExited: function(code) { root.daemonInstalled = code === 0 }
   }
-  onOnlineChanged: if (!online) daemonProbe.running = true
-  Component.onCompleted: daemonProbe.running = true
+  property var manualProfiles: []
+  function refreshManualProfiles() {
+    if (!root.online) { root.manualProfiles = []; return }
+    client.call({ cmd: "manual_profiles" }, function(r) {
+      if (r.ok && r.data && r.data.profiles) root.manualProfiles = r.data.profiles
+    })
+  }
+  function activateManual(name) {
+    if (root.active) client.run({ cmd: "activate_manual_profile", name: name })
+  }
+  onOpenedChanged: if (opened) refreshManualProfiles()
+  onOnlineChanged: { if (!online) daemonProbe.running = true; else refreshManualProfiles() }
+  Component.onCompleted: { daemonProbe.running = true; refreshManualProfiles() }
   // after `omarchy plugin update` the daemon is older than the plugin
   readonly property bool needsUpdate: online && !!snap && !!snap.version && pluginVersion !== "" && snap.version !== pluginVersion
   // install.sh in Omarchy's floating terminal: its prompts and the sudo password stay visible
@@ -177,7 +188,8 @@ Panel {
             }
             Text {
               text: (!root.online ? "armouryd not running"
-                : root.modeInfo.label + " mode" + (root.cpuTemp >= 0 ? " · CPU " + root.cpuTemp + "°C" : "")
+                : (root.profile === "manual" && root.snap && root.snap.perf && root.snap.perf.manual_profile ? root.snap.perf.manual_profile : root.modeInfo.label + " mode")
+                  + (root.cpuTemp >= 0 ? " · CPU " + root.cpuTemp + "°C" : "")
                   + (root.snap.perf.cpu_fan_rpm ? " · " + root.snap.perf.cpu_fan_rpm + " rpm" : "")).toUpperCase()
               color: root.dim
               font.family: root.fontFamily
@@ -270,6 +282,27 @@ Panel {
                 opacity: root.active ? 1 : 0.5
                 active: root.profile === modelData.id
                 onClicked: root.setMode(modelData.id)
+              }
+            }
+          }
+          Flow {
+            id: manualRow
+            visible: root.manualProfiles.length > 0
+            width: parent.width
+            spacing: Style.space(6)
+            Repeater {
+              model: root.manualProfiles
+              Button {
+                required property var modelData
+                text: modelData.name
+                fontSize: Style.font.caption
+                foreground: root.fg
+                fontFamily: root.fontFamily
+                bordered: true
+                enabled: root.active
+                opacity: root.active ? 1 : 0.5
+                active: root.profile === "manual" && root.snap && root.snap.perf && root.snap.perf.manual_profile === modelData.name
+                onClicked: root.activateManual(modelData.name)
               }
             }
           }
