@@ -989,11 +989,28 @@ impl Daemon {
         self.control.lock().await.require_active().map_err(|e| Response::err(e.to_string()))
     }
 
-    /// Firmware ranges where reported, fallbacks otherwise.
+    fn sysfs_armoury_range(&self, attr: &str) -> Option<(i32, i32)> {
+        let base = format!("sys/class/firmware-attributes/asus-armoury/attributes/{attr}");
+        let min = self.sys.read(&format!("{base}/min_value"))?.parse::<i32>().ok()?;
+        let max = self.sys.read(&format!("{base}/max_value"))?.parse::<i32>().ok()?;
+        Some((min, max))
+    }
+
+    async fn pl3_supported(&self) -> bool {
+        matches!(with_retry(|| self.asusd.armoury_range(Limit::Pl3.attr())).await, Ok((min, max)) if 0 < min && min <= max)
+            || self.sys.read("sys/devices/platform/asus-nb-wmi/ppt_fppt").is_some()
+            || self.sys.read("sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value").is_some()
+    }
+
+    /// Firmware ranges where reported (via asusd or asus-armoury sysfs), fallbacks otherwise.
     async fn bounds(&self) -> impl Fn(Limit) -> Bounds + use<> {
         let mut found = Vec::new();
         for l in Limit::ALL {
-            found.push((l, limits::bounds(l, with_retry(|| self.asusd.armoury_range(l.attr())).await.ok())));
+            let reported = match with_retry(|| self.asusd.armoury_range(l.attr())).await {
+                Ok((min, max)) if 0 < min && min <= max => Some((min, max)),
+                _ => self.sysfs_armoury_range(l.attr()),
+            };
+            found.push((l, limits::bounds(l, reported)));
         }
         move |l| found.iter().find(|(k, _)| *k == l).map(|(_, b)| *b).unwrap()
     }
@@ -1211,8 +1228,11 @@ impl Daemon {
             }
             Request::LimitBounds => {
                 let b = self.bounds().await;
-                let bounds: serde_json::Map<String, serde_json::Value> =
-                    Limit::ALL.iter().map(|l| (l.key().to_string(), serde_json::json!([b(*l).min, b(*l).max]))).collect();
+                let has_pl3 = self.pl3_supported().await;
+                let bounds: serde_json::Map<String, serde_json::Value> = Limit::ALL.iter()
+                    .filter(|l| **l != Limit::Pl3 || has_pl3)
+                    .map(|l| (l.key().to_string(), serde_json::json!([b(*l).min, b(*l).max])))
+                    .collect();
                 Response::ok(serde_json::Value::Object(bounds))
             }
             Request::ManualProfiles => Response::ok(serde_json::to_value(self.manual_view().await).unwrap()),
@@ -3464,5 +3484,22 @@ percent = [0, 10, 20, 35, 55, 75, 90, 100]
         r.d.refresh().await;
         let l = tokio::time::timeout(Duration::from_secs(2), lines.next_line()).await.expect("a change still arrives").unwrap().unwrap();
         assert!(l.contains("\"snapshot\""));
+    }
+
+    #[tokio::test]
+    async fn limit_bounds_gates_pl3_and_reads_armoury_sysfs() {
+        let (r, _log, _s) = music_rig(true, "");
+        let v = r.d.handle(Request::LimitBounds).await.data.unwrap();
+        assert!(v.get("pl1").is_some() && v.get("pl2").is_some());
+        assert!(v.get("pl3").is_none(), "pl3 omitted when absent");
+
+        {
+            let mut f = r.sys.files.lock().unwrap();
+            f.insert("sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value".into(), "35".into());
+            f.insert("sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/min_value".into(), "25".into());
+            f.insert("sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/max_value".into(), "80".into());
+        }
+        let v = r.d.handle(Request::LimitBounds).await.data.unwrap();
+        assert_eq!(v["pl3"], serde_json::json!([25, 80]));
     }
 }

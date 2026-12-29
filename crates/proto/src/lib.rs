@@ -418,6 +418,8 @@ pub struct ModeSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pl2: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pl3: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nv_boost: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nv_temp: Option<i32>,
@@ -737,6 +739,10 @@ mod tests {
         assert_eq!(profile.settings, ModeSettings { pl1: Some(120), epp: Some(Epp::BalancePower), ..Default::default() });
         let v = serde_json::to_value(ModeSettings { pl2: Some(150), ..Default::default() }).unwrap();
         assert_eq!(v, serde_json::json!({"pl2": 150}));
+        let p: ManualProfile = serde_json::from_str(r#"{"name":"A","settings":{"pl1":25,"pl2":30,"pl3":35}}"#).unwrap();
+        assert_eq!(p.settings.pl3, Some(35));
+        let v = serde_json::to_value(p.settings).unwrap();
+        assert_eq!(v, serde_json::json!({"pl1": 25, "pl2": 30, "pl3": 35}));
     }
 
     #[test]
