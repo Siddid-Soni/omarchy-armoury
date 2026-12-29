@@ -70,7 +70,7 @@ pub async fn run_worker(
         let mut io = match open() {
             Ok(io) => io,
             Err(e) => {
-                eprintln!("armouryd: NumberPad: {e}");
+                if backoff == 0 { eprintln!("armouryd: NumberPad: {e}"); }
                 *state.lock().unwrap() = NumpadState::Unavailable;
                 tokio::time::sleep(crate::features::keys::backoff(backoff)).await;
                 backoff += 1;

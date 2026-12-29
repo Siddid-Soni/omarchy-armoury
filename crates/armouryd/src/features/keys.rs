@@ -5,6 +5,8 @@ use tokio::io::AsyncReadExt;
 
 /// ASUS hotkeys all arrive on this device on the G533ZW (captured on device).
 pub const NKEY_NAME: &str = "ASUSTek Computer Inc. N-KEY Device";
+/// TUF and other models emit ASUS hotkeys on the platform WMI input device instead.
+pub const WMI_HOTKEYS_NAME: &str = "Asus WMI hotkeys";
 const EV_KEY: u16 = 1;
 const KEY_PROG1: u16 = 148; // ROG key
 const KEY_PROG3: u16 = 202; // Fn+F4 (Aura)
@@ -25,14 +27,18 @@ pub fn presses(raw: &[u8]) -> Vec<HotKey> {
     }).collect()
 }
 
-/// The N-KEY keyboard's event node, looked up by name (event numbers change across boots).
+/// The N-KEY keyboard's event node (or `Asus WMI hotkeys` fallback on TUF models),
+/// looked up by name (event numbers change across boots).
 pub fn find_nkey(sys_root: &Path) -> Option<PathBuf> {
     let mut nodes: Vec<String> = std::fs::read_dir(sys_root.join("sys/class/input")).ok()?.flatten()
         .filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with("event")).collect();
     nodes.sort();
-    nodes.into_iter()
-        .find(|n| std::fs::read_to_string(sys_root.join("sys/class/input").join(n).join("device/name")).is_ok_and(|s| s.trim() == NKEY_NAME))
-        .map(|n| PathBuf::from("/dev/input").join(n))
+    let by_name = |target: &str| {
+        nodes.iter()
+            .find(|n| std::fs::read_to_string(sys_root.join("sys/class/input").join(n).join("device/name")).is_ok_and(|s| s.trim() == target))
+            .map(|n| PathBuf::from("/dev/input").join(n))
+    };
+    by_name(NKEY_NAME).or_else(|| by_name(WMI_HOTKEYS_NAME))
 }
 
 /// Set by the kernel when the firmware changes the keyboard backlight itself (Fn+F2/F3);
@@ -129,7 +135,7 @@ pub async fn run_reader(tx: tokio::sync::mpsc::Sender<HotKey>) {
     let mut failures = 0u32;
     loop {
         let result: std::io::Result<()> = async {
-            let path = find_nkey(Path::new("/")).ok_or_else(|| std::io::Error::other("N-KEY keyboard not found"))?;
+            let path = find_nkey(Path::new("/")).ok_or_else(|| std::io::Error::other("no ASUS hotkey device found"))?;
             let mut f = tokio::fs::File::open(&path).await?;
             failures = 0;
             let mut buf = vec![0u8; EVENT_SIZE * 64];
@@ -207,6 +213,20 @@ mod tests {
         }
         assert_eq!(find_nkey(d.path()), Some(std::path::PathBuf::from("/dev/input/event12")));
         assert_eq!(find_nkey(&d.path().join("none")), None);
+    }
+
+    #[test]
+    fn falls_back_to_wmi_hotkeys_device() {
+        let d = tempfile::tempdir().unwrap();
+        let wmi = d.path().join("sys/class/input/event21/device");
+        std::fs::create_dir_all(&wmi).unwrap();
+        std::fs::write(wmi.join("name"), "Asus WMI hotkeys\n").unwrap();
+        assert_eq!(find_nkey(d.path()), Some(std::path::PathBuf::from("/dev/input/event21")));
+
+        let nkey = d.path().join("sys/class/input/event12/device");
+        std::fs::create_dir_all(&nkey).unwrap();
+        std::fs::write(nkey.join("name"), "ASUSTek Computer Inc. N-KEY Device\n").unwrap();
+        assert_eq!(find_nkey(d.path()), Some(std::path::PathBuf::from("/dev/input/event12")));
     }
 
     #[test]
